@@ -30,11 +30,11 @@ Thank you for contributing to **maestro-reviewer** (`@ddtcorex/maestro-reviewer`
 
 ## Workflow
 
-This repository follows the workspace Superpowers workflow described in `AGENTS.md` for any non-trivial change:
+This repository follows the 3-phase workflow described in `AGENTS.md` for any non-trivial change:
 
-1. **brainstorming** — explore intent, requirements, and design before writing code.
-2. **writing-plans** — turn the approved design into a task-by-task plan with exact test and implementation sketches. Plans are transient — delete them once the batch ships.
-3. **executing-plans** — implement task by task with strict **TDD**: write a failing test first, verify RED, implement, verify GREEN, then commit that task before starting the next. Do not commit while tests are red.
+1. **Brainstorm**: explore intent, requirements, and design before writing code.
+2. **Plan**: turn the approved design into a task-by-task plan with exact test and implementation sketches. Plans are transient, delete them once the batch ships.
+3. **Execute**: implement task by task with strict **TDD**: write a failing test first, verify RED, implement, verify GREEN, then commit that task before starting the next. Do not commit while tests are red.
 
 For small single-file fixes, a focused PR with tests still applies. Describe durable outcomes in the PR body.
 
@@ -86,7 +86,7 @@ Do not claim verified/done/clean without having actually run the checks — be r
 
 1. Push your branch and open a PR into `master`.
 2. Fill out `.github/PULL_REQUEST_TEMPLATE.md` (Summary, Why, Changes, Validation, Linked Issues).
-3. Link the PR to the plan that produced it when the Superpowers workflow was used.
+3. Link the PR to the plan that produced it when the 3-phase workflow was used.
 4. Ensure CI (`pnpm verify` / `pnpm test` / `pnpm build` via `maestro-ci`) is green.
 
 ## Package Visibility
