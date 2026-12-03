@@ -15,8 +15,8 @@ the tool named here instead of the portable recipe in that skill.
 
 ## Harness-agnostic actions → DSH tools
 
-The process skills (superpowers fork, `using-superpowers`) describe actions in
-harness-neutral words — announce, dispatch a subagent, ask your partner. On DSH:
+The process skills (`maestro-process`) describe actions in
+harness-neutral words: announce, dispatch a subagent, ask your partner. On DSH:
 
 | Action in skill text | DSH tool |
 |---|---|
