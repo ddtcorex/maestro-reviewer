@@ -283,6 +283,14 @@ export async function postReviewFindings(findings: ReviewFinding[], config: Gitl
       response = await fetcher(`${apiBase}/discussions/${encodeURIComponent(finding.discussionId)}/notes`, {
         method: 'POST', headers, body: JSON.stringify({ body }),
       })
+      if (response.status === 404) {
+        const fallback = await fetcher(`${apiBase}/discussions`, {
+          method: 'POST', headers,
+          body: JSON.stringify({ body: `**Reply target not found; posted here so the finding is not lost**\n\n${body}` }),
+        })
+        if (!fallback.ok) throw new Error(`GitLab API error ${fallback.status}: ${await fallback.text()}`)
+        continue
+      }
     } else {
       if (finding.path === undefined || finding.line === undefined) throw new Error('new finding missing path or line')
       config.snapshot ??= loadLatestDiffSnapshot(fetcher, apiBase, headers)
