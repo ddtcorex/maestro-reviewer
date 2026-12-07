@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { checkEvidence, classifyPremise, premiseSource, saysVendorMissing } from '../src/host/finding-filters.js'
+import { checkEvidence, classifyPremise, premiseSource, resolveReplyThread, saysVendorMissing } from '../src/host/finding-filters.js'
 import type { ReviewFinding } from '../src/host/review-findings-tool.js'
+import type { ThreadState } from '../src/host/forge/types.js'
 
 describe('saysVendorMissing', () => {
   it.each([
@@ -120,5 +121,34 @@ describe('checkEvidence', () => {
   it('returns the finding unchanged when files cannot be read', async () => {
     const f = finding()
     expect(await checkEvidence(f, undefined)).toBe(f)
+  })
+})
+
+describe('resolveReplyThread', () => {
+  const thread = (discussionId: string, code?: string): ThreadState => ({ discussionId, path: 'a.php', line: 20, ...(code !== undefined ? { code } : {}), lastIsHuman: false })
+  const reply = (discussionId: string, code?: string): ReviewFinding => ({ status: 'reply', discussionId, body: 'Still open.', ...(code !== undefined ? { code } : {}) })
+
+  it('resolves an unknown id to the only thread with the finding code', () => {
+    expect(resolveReplyThread(reply('d-bad', 'BUG-X'), [thread('d-real', 'BUG-X')]).discussionId).toBe('d-real')
+  })
+
+  it('leaves a known id unchanged even when another thread shares the code', () => {
+    const f = reply('d-known', 'BUG-X')
+    expect(resolveReplyThread(f, [thread('d-known', 'BUG-X'), thread('d-other', 'BUG-X')])).toBe(f)
+  })
+
+  it('does not guess when two threads share the code', () => {
+    const f = reply('d-bad', 'BUG-X')
+    expect(resolveReplyThread(f, [thread('d-one', 'BUG-X'), thread('d-two', 'BUG-X')])).toBe(f)
+  })
+
+  it('does not guess without a finding code', () => {
+    const f = reply('d-bad')
+    expect(resolveReplyThread(f, [thread('d-real')])).toBe(f)
+  })
+
+  it('leaves a new finding unchanged', () => {
+    const f: ReviewFinding = { status: 'new', path: 'a.php', line: 4, body: 'Broken.', code: 'BUG-X' }
+    expect(resolveReplyThread(f, [thread('d-real', 'BUG-X')])).toBe(f)
   })
 })

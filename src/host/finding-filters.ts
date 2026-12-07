@@ -206,6 +206,19 @@ export interface FilterResult {
 }
 
 /**
+ * A reply names the thread it answers by id, copied from the model's tool output. A short or
+ * otherwise unknown id would fail to post and lose the finding; a unique finding code on the
+ * bot's own threads identifies the intended thread without guessing.
+ */
+export function resolveReplyThread(f: ReviewFinding, threads: ThreadState[] | undefined): ReviewFinding {
+  if (f.status !== 'reply' || threads === undefined) return f
+  if (threads.some((t) => t.discussionId === f.discussionId)) return f
+  if (f.code === undefined) return f
+  const matches = threads.filter((t) => t.code === f.code)
+  return matches.length === 1 ? { ...f, discussionId: matches[0].discussionId } : f
+}
+
+/**
  * Evidence first, for new findings (a lowered finding is then judged like any other), then the
  * external premise (recorded, never a reason to hold a finding back: in replay it did not
  * separate wrong findings from right ones), then replies to answered threads, then the
@@ -228,7 +241,8 @@ export async function applyFilters(findings: ReviewFinding[], ctx: FilterContext
     if (judged.skipped) out.evidenceSkipped = true
     if (judged.finding !== reported) out.lowered++
     const premiseBy = premiseSource(judged.finding)
-    const f = premiseBy === undefined ? judged.finding : { ...judged.finding, premise: 'external' as const, premiseBy }
+    const declared = premiseBy === undefined ? judged.finding : { ...judged.finding, premise: 'external' as const, premiseBy }
+    const f = resolveReplyThread(declared, ctx.threads)
     const thread = f.status === 'reply' ? ctx.threads?.find((t) => t.discussionId === f.discussionId) : undefined
     const effective = effectiveReply(f, thread)
     out.effective.set(reported, effective)
