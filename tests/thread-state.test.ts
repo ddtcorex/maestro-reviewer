@@ -48,6 +48,13 @@ describe('threadStates', () => {
   it('skips threads the bot did not open', () => {
     expect(threadStates([{ id: 'd4', notes: [note('dev', 'hi', '2026-11-01T10:00:00Z', { position: pos })] }], 'bot')).toEqual([])
   })
+
+  it('reads the finding code from the opener marker', () => {
+    const [t] = threadStates([{ id: 'd5', notes: [
+      note('bot', '🔵 Minor · `X-CODE`\n\nbody\n\n<!-- maestro-finding code=X-CODE -->', '2026-11-01T10:00:00Z', { position: pos }),
+    ] }], 'bot')
+    expect(t).toMatchObject({ code: 'X-CODE' })
+  })
 })
 
 describe('fetchMrVersions', () => {

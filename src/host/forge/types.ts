@@ -37,6 +37,8 @@ export interface CompareResult {
 /** One of the bot's own threads, as the engine needs it to filter replies. */
 export interface ThreadState {
   discussionId: string
+  /** The finding code in the opener's marker, when it has one. */
+  code?: string
   path: string
   line: number | null
   /** The opener's severity, when its label can be read. */
