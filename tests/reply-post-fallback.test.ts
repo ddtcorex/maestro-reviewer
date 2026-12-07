@@ -29,6 +29,24 @@ describe('postReviewFindings reply fallback', () => {
     expect(bodies[1]).toContain('<!-- maestro-head sha=abc1234 -->')
   })
 
+  it('does not fall back for a new inline finding the forge cannot find', async () => {
+    const paths: string[] = []
+    const fetcher = vi.fn(async (url: string | URL | Request) => {
+      const path = new URL(String(url)).pathname
+      paths.push(path)
+      if (path.endsWith('/versions')) return new Response('[{"id":1}]', { status: 200 })
+      if (path.endsWith('/versions/1')) return new Response(JSON.stringify({
+        base_commit_sha: 'b', start_commit_sha: 's', head_commit_sha: 'h',
+        diffs: [{ old_path: 'a.php', new_path: 'a.php', diff: '@@ -1,3 +1,4 @@\n x\n x\n x\n+y\n' }],
+      }), { status: 200 })
+      if (path.endsWith('/discussions')) return new Response('{"message":"404 Discussion Not Found"}', { status: 404 })
+      return new Response('{}', { status: 200 })
+    }) as unknown as typeof fetch
+    const fresh: ReviewFinding = { status: 'new', path: 'a.php', line: 4, code: 'BUG-X', body: 'Broken.' }
+    await expect(postReviewFindings([fresh], config(fetcher))).rejects.toThrow('GitLab API error 404')
+    expect(paths.filter((p) => p.endsWith('/discussions'))).toHaveLength(1)
+  })
+
   it('does not fall back on a server error', async () => {
     const paths: string[] = []
     const fetcher = vi.fn(async (url: string | URL | Request) => {

@@ -383,4 +383,11 @@ describe('a reply with an unknown discussion id', () => {
     await postFindingsSequentially(f, [{ status: 'reply', discussionId: 'd-bad', code: 'BUG-X', body: 'Still open.' }], { filters: ctx({ threads }) })
     expect(f.posted[0].discussionId).toBe('d-bad')
   })
+
+  it('does not rewrite a known id even when another thread shares the code', async () => {
+    const f = forge()
+    const threads: ThreadState[] = ['d-known', 'd-other'].map((discussionId) => ({ discussionId, path: 'a.php', line: 20, code: 'BUG-X', lastIsHuman: false }))
+    await postFindingsSequentially(f, [{ status: 'reply', discussionId: 'd-known', code: 'BUG-X', body: 'Still open.', severity: 'major' }], { filters: ctx({ threads }) })
+    expect(f.posted[0].discussionId).toBe('d-known')
+  })
 })
