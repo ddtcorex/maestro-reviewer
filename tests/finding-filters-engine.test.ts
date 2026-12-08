@@ -367,3 +367,27 @@ describe('a reply that reports a fix', () => {
     expect(r.restated).toBe(0)
   })
 })
+
+describe('a reply with an unknown discussion id', () => {
+  it('posts to the only thread with the finding code', async () => {
+    const f = forge()
+    const thread: ThreadState = { discussionId: 'd-real', path: 'a.php', line: 20, code: 'BUG-X', lastIsHuman: false }
+    const r = await postFindingsSequentially(f, [{ status: 'reply', discussionId: 'd-bad', code: 'BUG-X', body: 'Still open.' }], { filters: ctx({ threads: [thread] }) })
+    expect(f.posted[0].discussionId).toBe('d-real')
+    expect(r.failures).toHaveLength(0)
+  })
+
+  it('posts to the given id when two threads share the code', async () => {
+    const f = forge()
+    const threads: ThreadState[] = ['d-one', 'd-two'].map((discussionId) => ({ discussionId, path: 'a.php', line: 20, code: 'BUG-X', lastIsHuman: false }))
+    await postFindingsSequentially(f, [{ status: 'reply', discussionId: 'd-bad', code: 'BUG-X', body: 'Still open.' }], { filters: ctx({ threads }) })
+    expect(f.posted[0].discussionId).toBe('d-bad')
+  })
+
+  it('does not rewrite a known id even when another thread shares the code', async () => {
+    const f = forge()
+    const threads: ThreadState[] = ['d-known', 'd-other'].map((discussionId) => ({ discussionId, path: 'a.php', line: 20, code: 'BUG-X', lastIsHuman: false }))
+    await postFindingsSequentially(f, [{ status: 'reply', discussionId: 'd-known', code: 'BUG-X', body: 'Still open.', severity: 'major' }], { filters: ctx({ threads }) })
+    expect(f.posted[0].discussionId).toBe('d-known')
+  })
+})

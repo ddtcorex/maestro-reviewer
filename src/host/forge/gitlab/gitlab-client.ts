@@ -277,8 +277,10 @@ export function threadStates(discussions: GitlabDiscussion[], botUsername: strin
     const lastBotHead = reviewed.map((n) => noteHead(n.body)).filter((h) => h !== undefined).at(-1)
     const severity = openerSeverity(first.body)
     const currentSeverity = bot.map((n) => openerSeverity(n.body)).filter((s) => s !== undefined).at(-1) ?? severity
+    const code = findingCodeOf(first.body)
     return [{
       discussionId: d.id,
+      ...(code !== undefined ? { code } : {}),
       ...where,
       ...(severity !== undefined ? { severity } : {}),
       ...(currentSeverity !== undefined ? { currentSeverity } : {}),
