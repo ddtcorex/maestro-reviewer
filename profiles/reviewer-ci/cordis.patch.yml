@@ -16,12 +16,11 @@
 # New rows this profile needs that dsh-base/maestro-reviewer don't already provide.
 - insert:
     # The agent-preset registry is the 0.1.7 provider: it collects preset
-    # definitions from loader rows, and this bundle now ships the reviewer and
+    # definitions from loader rows, and this bundle ships the reviewer and
     # auditor declarations as patch rows of its own
     # (./presets/maestro-{reviewer,auditor}.patch.yml), so no directory has to be
-    # copied anywhere. The retired plural @deepseek-ai/dsh-agent-presets is gone
-    # from this profile on purpose: it was only ever needed to read
-    # $DSH_HOME/.agent-presets. (dsh-base does not provide this row — the
+    # copied anywhere. The plural @deepseek-ai/dsh-agent-presets, which scans
+    # $DSH_HOME/.agent-presets, is deliberately not used. (dsh-base does not provide this row — the
     # web-app bundle is what inserts it there — so a headless profile inserts it
     # itself, copied from deepseek-harness/packages/bundle/web-app/cordis.patch.yml.)
     - id: agent-preset-registry

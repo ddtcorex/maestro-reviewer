@@ -52,8 +52,7 @@ export interface ReviewerScopePromptOpts {
  * the bash tool before report_review_findings. A run that cannot execute is
  * reported, never fatal. Pure for testing.
  */
-// A blocking false positive once claimed a nested Alpine binding was undefined
-// while sibling fields with the same binding worked; the rule asks for that check.
+// Guards against a blocking claim that a nested Alpine binding is undefined while sibling fields with the same binding work.
 const workingPatternRule = 'WORKING PATTERN RULE: before reporting that code cannot work (an undefined variable or binding, a value that is never sent, a call that always fails), find code in the repository that uses the same pattern, such as sibling fields in the same template or component. If that code works, your premise is wrong: drop the finding, or downgrade it to a question. A blocking or major finding of this kind must quote the lines that prove the pattern differs, including the enclosing scope (the caller that renders a template, the ancestor element that declares a component).'
 
 // Rejected findings on a long MR fell into these groups: vendor behaviour asserted
@@ -63,8 +62,7 @@ const documentedIntentRule = 'DOCUMENTED INTENT RULE: before calling behaviour a
 // A nit once cited the one sibling plugin with a native return type as the
 // module convention; only 2 of about 35 plugin methods in that module had one.
 const conventionRule = 'CONVENTION RULE: a consistency or style finding must follow what most comparable code in the repository does, not one example. Count it (for example 31 of 35 plugins in the module) and state the count in the finding. When the code is mixed and no configured linter rule requires it, do not report it.'
-// A useful finding on an untouched template once failed to post and was lost;
-// such findings now post as top-level notes, so this keeps them on topic.
+// Findings on untouched files post as top-level notes, so this keeps them on topic.
 const outsideDiffRule = 'OUTSIDE DIFF RULE: a finding on a file this MR does not change is posted as a top-level note. Report one only when it follows from the MR\'s own goal: the change is incomplete (the same fix is missing from a sibling file) or a caller breaks because of it. Never report unrelated issues in untouched code.'
 const settledThreadRule ='SETTLED THREAD RULE: each own thread lists its opening finding and the humanReplies it got. When an author answered a finding with a reason (by design, documented, already handled, not reachable), the thread is settled: do not report the same substance again. Answer it only when you have evidence the reply does not cover, and then reply in that thread, never open a new thread about it and never raise its severity.'
 
@@ -238,12 +236,9 @@ export function isUnsupportedReasoningError(err: unknown): boolean {
  * suffix, no fork prefix) wins when present — it matches what most callers
  * want (this session's own turns, not an inherited fork prefix).
  *
- * Live-verified 2026-09-05: a real `AgentHandle`'s `agent.session.events` is
- * `undefined` (the property does not exist on the current pinned
- * `@deepseek-ai/dsh-session`), which previously made `getTurnErrorMessage()`
- * silently return `undefined` for every real turn — the exact
- * auth/billing-failure detection PR #81/#90 exist to provide never actually
- * ran outside of unit tests that happened to mock the same wrong shape.
+ * A real `AgentHandle`'s `agent.session.events` is `undefined` on the pinned
+ * `@deepseek-ai/dsh-session`, so reading only that getter would hide every
+ * turn error from `getTurnErrorMessage()`.
  * Returns `[]` — never throws — when no event source exists.
  */
 export function readSessionEvents(session: unknown): unknown[] {
@@ -719,7 +714,7 @@ export async function declineUnmappedDeepReview(payload: ReviewRequest, deps: Re
 
 /**
  * Branch names accepted before they reach a `git` shell-out. `sourceBranch`
- * comes straight from the webhook body (Task 6) — fully attacker-controlled
+ * comes straight from the webhook body, fully attacker-controlled
  * for anyone who knows the shared webhook secret — so a value like
  * `--upload-pack=/tmp/evil.sh` must never reach `git fetch`/`git worktree add`
  * as anything other than an inert ref name. Rejects leading `-` (flag

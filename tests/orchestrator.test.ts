@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
+import { isBranchNotFoundError } from '../src/host/orchestrator.js'
 import { postReviewFindings } from '../src/host/forge/gitlab/mr-api.js'
 
 describe('postReviewFindings path matching', () => {
@@ -77,15 +78,9 @@ describe('postReviewFindings path matching', () => {
 })
 
 describe('ensureWorktree branch-not-found fallback', () => {
-  it('exposes isBranchNotFound helper for fallback', async () => {
-    const mod = await import('../src/host/orchestrator.js') as unknown as { isBranchNotFoundError?: (e: unknown) => boolean }
-    if (typeof mod.isBranchNotFoundError === 'function') {
-      expect(mod.isBranchNotFoundError(Object.assign(new Error(''), { stderr: "fatal: couldn't find remote ref test-branch" }))).toBe(true)
-      expect(mod.isBranchNotFoundError(Object.assign(new Error(''), { stderr: 'fatal: unable to access' }))).toBe(false)
-    } else {
-      // Fallback: ensure ensureWorktree still throws generic for non-branch errors
-      expect(true).toBe(true)
-    }
+  it('recognises a missing remote branch error', async () => {
+    expect(isBranchNotFoundError(Object.assign(new Error(''), { stderr: "fatal: couldn't find remote ref test-branch" }))).toBe(true)
+    expect(isBranchNotFoundError(Object.assign(new Error(''), { stderr: 'fatal: unable to access' }))).toBe(false)
   })
 })
 

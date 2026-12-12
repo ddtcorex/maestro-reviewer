@@ -67,9 +67,7 @@ describe('dsh-native-tools skill', () => {
   })
 
   it('names only tools that src/host actually registers', () => {
-    // The anti-rot guarantee. Previously this file only grepped the markdown,
-    // so a renamed (or never-existing) tool stayed green — `govard_lint` shipped
-    // in the map while no package registered it. Now the source is the oracle.
+    // The anti-rot guarantee: the source is the oracle, so a renamed or never-existing tool cannot stay green.
     const registered = new Set(
       HOST_SOURCES.flatMap(f => registeredToolNames(readFileSync(join(REPO_ROOT, 'src', 'host', f), 'utf-8'))),
     )

@@ -96,8 +96,7 @@ export function apply(ctx:Context, config:{rootPath?:string}={}):void{
             if(/title\s*=\s*"/.test(line) && !/escapeHtmlAttr/.test(inner)){
               findings.push({file:rel,line:lineNo,type:'unescaped-attr',snippet,confidence:'high',rule:'M2-SEC-attr',escaperHint:'$escaper->escapeHtmlAttr() for attributes'})
             } else if(/^\s*\$[a-zA-Z_][\w$]*\s*$/.test(inner.trim()) || /\$\w+/.test(inner)){
-              // bare variable echo
-              // if this was already handled as attr, don't double count
+              // the attr branch above may have flagged this line already
               if(findings.some(f=>f.file===rel && f.line===lineNo && f.type==='unescaped-attr')) continue
               findings.push({file:rel,line:lineNo,type:'unescaped-echo',snippet,confidence:'high',rule:'M2-SEC-echo',escaperHint:'$escaper->escapeHtml() or $block->escapeHtml()'})
             }

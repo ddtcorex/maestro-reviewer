@@ -14,8 +14,7 @@ describe('docker', () => {
     // plugin loader picked a different one per plugin, so createScope()'s
     // Symbol("dsh.scope") tag and dsh-agent-presets' own check of it never
     // matched: "agent-presets: refusing to compose an unscoped context"
-    // on every agent creation (root-caused 2026-09-05, confirmed fixed by
-    // installing dsh inside the profile instead of globally).
+    // on every agent creation.
     expect(df).not.toMatch(/npm install -g @deepseek-ai\/dsh@/)
     expect(df).toMatch(/node_modules\/\.bin.*PATH/)
     expect(df).not.toMatch(/COPY deepseek-harness/)
@@ -26,11 +25,10 @@ describe('docker', () => {
     expect(df).toMatch(/pnpm --dir profiles\/reviewer-ci .* install --frozen-lockfile/)
     expect(df).toMatch(/ENV DSH_HOME=\/app\s*$/m)
     // Agent presets ship as bundle patch rows from the plugin package itself
-    // (see tests/reviewer-ci-cordis-patch.test.ts); the .agent-presets COPY is
-    // gone with the provider that used to read that directory.
+    // (see tests/reviewer-ci-cordis-patch.test.ts); nothing reads an .agent-presets directory.
     expect(df).not.toMatch(/COPY presets\//)
     expect(df).not.toMatch(/\.agent-presets\//)
-    // deepseek is the sole baked default; opencode was removed entirely
+    // deepseek is the sole baked default
     expect(df).toMatch(/ci-settings\.deepseek\.yaml \/app\/settings\.yaml/)
     expect(df).toMatch(/ci-settings\.generic-openai\.yaml \/app\/settings\.generic-openai\.yaml/)
     expect(df).not.toMatch(/opencode/i)
@@ -64,7 +62,7 @@ describe('docker', () => {
     expect(sh).toMatch(/__CI_MANAGED__/)
     expect(sh).toMatch(/\.maestro-history/)
     expect(sh).toContain('/app/maestro-reviewer')
-    // opencode was removed entirely — no leftover references
+    // no opencode references
     expect(sh).not.toMatch(/OPENCODE/)
   })
 
@@ -89,8 +87,7 @@ describe('docker', () => {
     // run (one job = one review "conversation"), with a local-run fallback
     expect(sh).toMatch(/REVIEW_LLM_SESSION_ID=.*CI_JOB_ID/)
     expect(sh).toMatch(/__REVIEW_LLM_SESSION_ID__/)
-    // no more key-based opencode/deepseek swap branch — deepseek is simply the
-    // baked default with nothing left to switch away from
+    // no key-based provider swap: deepseek is the baked default
     expect(sh).not.toMatch(/settings\.deepseek\.yaml/)
     expect(sh).not.toMatch(/\$\{?DEEPSEEK_API_KEY/)
   })
@@ -123,7 +120,7 @@ describe('docker', () => {
     expect(pkg.dependencies?.['@deepseek-ai/dsh']).toBeTruthy()
   })
 
-  // Root-caused 2026-09-14: declaring dsh-base directly here, at the same
+  // Declaring dsh-base directly here, at the same
   // version @deepseek-ai/dsh already depends on it, does not dedupe them —
   // pnpm still resolves two physically distinct instances (a different
   // peer-dependency context per requester, `pnpm why` shows two

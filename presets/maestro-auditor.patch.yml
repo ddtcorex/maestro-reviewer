@@ -1,9 +1,7 @@
 # Agent preset Maestro Auditor: declared as a bundle patch row so that every
 # profile composing @ddtcorex/maestro-reviewer gets it. DSH 0.1.7 collects
-# preset definitions from loader rows naming @deepseek-ai/dsh-agent-preset; the
-# retired plural @deepseek-ai/dsh-agent-presets instead scanned
-# $DSH_HOME/.agent-presets, which is why the reviewer image used to COPY the
-# preset directories in. A profile that wants a different composition overrides
+# preset definitions from loader rows naming @deepseek-ai/dsh-agent-preset, so
+# no preset directory is copied into the image. A profile that wants a different composition overrides
 # this row by bare id (no `insert:` wrapper) rather than inserting a second one.
 - insert:
     - id: preset-dsh-maestro-auditor
