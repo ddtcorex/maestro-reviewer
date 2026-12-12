@@ -2,18 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { REVIEW_PROFILE_SKILLS, MAESTRO_SKILLS_INSTALL_COMMAND, loadedReviewProfile } from '../src/host/skills-tool.js'
 
 describe('loadedReviewProfile', () => {
-  // Root-caused 2026-09-14 in two passes against a real MR review:
-  // (1) `ctx.agent` (Cordis DI) threw "cannot get property agent without
-  // inject" — Cordis's Context proxy throws synchronously on any property
-  // nobody registered/injected, crashing the whole review. (2) after
-  // guarding that read, every profile-configured review still reported
-  // "did not successfully load the required profile" even when the tool
-  // had just loaded it correctly — `ctx.agent` is not an actual injectable
-  // service anywhere in this composition, so the guarded read always
-  // returned undefined. The fix drops Cordis entirely: this now takes the
-  // plain Agent object (`handle.agent` / the tool's own `exec.agent` —
-  // `ToolExecutionInput.agent`, "set by the agent loop", the same object
-  // both sides see), which was reliable the whole time.
+  // Takes the plain Agent object (`handle.agent` / the tool's `exec.agent`), never `ctx.agent`:
+  // Cordis's Context proxy throws on a property nobody injected, and `agent` is not an injectable service here.
   it('returns undefined for a fresh agent with no profile loaded yet', () => {
     expect(loadedReviewProfile({})).toBeUndefined()
   })

@@ -210,8 +210,6 @@ export function apply(ctx: Context, config: Config = {}): void {
           }
           tailwind.classProbe = probe
         }
-      } else if (themes.length === 0) {
-        // notes already added
       }
 
       // hyvaPackages: prefer composer.lock, fallback composer.json

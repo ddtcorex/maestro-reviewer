@@ -72,12 +72,8 @@ async function govardShCat(worktreePath:string, relPath:string):Promise<{text:st
         const text=truncated ? out.slice(0, MAX_FILE_BYTES) : out
         res({text, bytes:s.size, truncated})
       }catch{
-        // if stat fails (file missing or container-only file), infer from output length
-        // but if file missing, out is empty and code was 0? head on missing returns 1, already handled
-        // so infer truncated from size
+        // stat fails for a container-only file: size and truncation come from the output itself
         const truncated=Buffer.byteLength(out,'utf-8')>=MAX_FILE_BYTES
-        // if out empty and code 0, file empty -> exists true with empty text; but we already filtered code !=0 for missing
-        // For safety, if out empty and we are here, treat as exists with empty
         res({text:out.slice(0,MAX_FILE_BYTES), bytes:Buffer.byteLength(out,'utf-8'), truncated})
       }
     })
