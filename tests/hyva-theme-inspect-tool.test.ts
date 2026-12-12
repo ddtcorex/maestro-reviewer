@@ -48,7 +48,7 @@ describe('hyva_theme_inspect', () => {
     expect(result.themes[0].isHyva).toBe(true)
     expect(result.themes[0].isCspBuild).toBe(false)
     expect(result.tailwind.major).toBe('v4')
-    expect(result.tailwind.sources).toBeDefined()
+    expect(result.tailwind.sources).toEqual(['../templates/**/*.phtml', 'bg-primary', 'app/code/**/*.phtml'])
     expect(result.hyvaPackages[0].name).toBe('hyva-themes/magento2-default-theme')
   })
 

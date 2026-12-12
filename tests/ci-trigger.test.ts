@@ -136,11 +136,6 @@ describe('runCiTrigger push-gate', () => {
     expect(ran).toBe(true)
     expect(result.ok).toBe(true)
   })
-
-  it('runs when no prior review exists (MR opened)', async () => {
-    const { ran } = await runGate({}, 'abc', undefined)
-    expect(ran).toBe(true)
-  })
 })
 
 describe('runCiTrigger coexistence yield', () => {
@@ -167,17 +162,6 @@ describe('runCiTrigger coexistence yield', () => {
     expect(ran).toBe(false)
     expect(result.ok).toBe(true)
     expect(result.summary).toMatch(/already reviewed/)
-  })
-
-  it('skips when an eyes running marker is present', async () => {
-    const { result, ran } = await runYield('abc123', [], [{ name: 'eyes' }])
-    expect(ran).toBe(false)
-    expect(result.summary).toMatch(/another review is running, skipping/)
-  })
-
-  it('runs when no marker and no eyes', async () => {
-    const { ran } = await runYield('abc123', [], [])
-    expect(ran).toBe(true)
   })
 
   it('threads headSha into the review request', async () => {

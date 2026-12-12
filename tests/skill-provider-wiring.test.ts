@@ -27,7 +27,6 @@ describe('host apply()', () => {
     expect(skills.registerProvider).toHaveBeenCalledTimes(1)
     // registerProvider receives a factory, not a provider instance.
     const factory = skills.registerProvider.mock.calls[0][0] as () => { name: string }
-    expect(typeof factory).toBe('function')
     expect(factory().name).toBe('maestro-review')
   })
 
