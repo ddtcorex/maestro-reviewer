@@ -30,3 +30,12 @@
 
     - id: maestro-review-ci-trigger
       name: '@ddtcorex/maestro-reviewer/lib/providers/ci-trigger.js'
+
+# Override the bundle's maestro-skills row by bare id to serve only the review areas.
+- id: maestro-skills
+  config:
+    areas:
+      - maestro-govard
+      - maestro-magento2
+      - maestro-dev-standards
+      - maestro-lean
