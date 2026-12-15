@@ -7,7 +7,7 @@
 # printed "Scope: all 2 workspace projects" and resolved relative to `../..`
 # without this file present).
 packages: []
-# No `overrides:` block on the 0.1.7-rc.1 line, deliberately. The 0.1.5-rc.2
+# No `overrides:` block for the dsh packages on the 0.1.7-rc.1 line, deliberately. The 0.1.5-rc.2
 # profile needed one because those packages declared loose ranges, so ~23 of
 # their transitive deps resolved back to the older 0.1.2-rc.1 — silent at
 # install time (a peer warning only), fatal at boot: a newer consumer
@@ -27,10 +27,7 @@ allowBuilds:
   koffi: true
   node-pty: true
   protobufjs: true
-# pnpm keeps only the FIRST entry per package name, so bumping our own
-# release means REPLACING its entry — appending the newer version leaves it
-# shadowed by the stale one and the 24h age gate keeps rejecting it (observed
-# 2026-09-18). The Docker build additionally passes
-# --config.minimumReleaseAge=0.
-minimumReleaseAgeExclude:
-  - '@ddtcorex/maestro-reviewer@0.18.0'
+# One schemastery copy: the reviewer pin still asks ~3.19.0 while DSH 0.3.0
+# ships 3.20.0; the release pin that follows drops the need for this override.
+overrides:
+  '@deepseek-ai/schemastery': 3.20.0

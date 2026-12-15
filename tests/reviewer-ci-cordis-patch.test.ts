@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { parse } from 'yaml'
+import { REVIEW_PROFILE_SKILLS } from '../src/host/skills-tool.js'
 
 describe('reviewer-ci rows', () => {
   const profile = readFileSync('profiles/reviewer-ci/cordis.patch.yml', 'utf-8')
@@ -22,6 +24,46 @@ describe('reviewer-ci rows', () => {
     expect(orchestrator.shouldCiDeepReview).toBeUndefined()
     expect(orchestrator.shouldCiQuickProfileReview).toBeUndefined()
     expect(readFileSync('src/host/engine.ts', 'utf-8')).not.toMatch(/process\.env/)
+  })
+})
+
+describe('reviewer-ci maestro-skills area filter', () => {
+  // The skill names each served area provides that REVIEW_PROFILE_SKILLS needs.
+  const SERVED_SKILLS: Record<string, readonly string[]> = {
+    'maestro-govard': ['govard-toolbox', 'govard-magento', 'govard-laravel', 'govard-symfony', 'govard-wordpress'],
+    'maestro-magento2': [
+      'magento2-dev-core',
+      'magento2-frontend-dev',
+      'magento2-hyva-dev',
+      'magento2-code-review',
+      'magento2-linter',
+      'magento2-security-scan',
+      'magento2-performance-audit',
+    ],
+    'maestro-dev-standards': ['php-dev-core', 'ts-dev-core', 'go-dev-core', 'rust-dev-core'],
+    'maestro-lean': ['lean-review'],
+  }
+
+  it('narrows maestro-skills to the review areas', () => {
+    const doc = parse(readFileSync('profiles/reviewer-ci/cordis.patch.yml', 'utf-8')) as unknown[]
+    const isRow = (v: unknown): v is Record<string, unknown> =>
+      typeof v === 'object' && v !== null && !Array.isArray(v)
+    const row = doc.find(r => isRow(r) && r.id === 'maestro-skills')
+    expect(row).toEqual({
+      id: 'maestro-skills',
+      config: {
+        areas: ['maestro-govard', 'maestro-magento2', 'maestro-dev-standards', 'maestro-lean'],
+      },
+    })
+    const inserted = doc.filter(isRow).flatMap(r => (Array.isArray(r.insert) ? r.insert : []))
+    expect(inserted.some(r => isRow(r) && r.id === 'maestro-skills')).toBe(false)
+  })
+
+  it('every review profile skill lives in a served area', () => {
+    const served = new Set(Object.values(SERVED_SKILLS).flat())
+    for (const [profile, names] of Object.entries(REVIEW_PROFILE_SKILLS)) {
+      for (const name of names) expect(served.has(name), `${profile}: ${name}`).toBe(true)
+    }
   })
 })
 
