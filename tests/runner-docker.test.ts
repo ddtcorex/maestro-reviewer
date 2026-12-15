@@ -4,8 +4,11 @@ import { readFileSync } from 'node:fs'
 describe('docker', () => {
   it('Dockerfile installs everything from registries (no host-checkout COPY)', () => {
     const df = readFileSync('docker/Dockerfile', 'utf-8')
-    expect(df).toMatch(/ARG NODE_VERSION=22/)
+    expect(df).toMatch(/ARG NODE_VERSION=24\b/)
     expect(df).toMatch(/FROM node:\$\{NODE_VERSION\}-slim AS runtime/)
+    // DSH 0.3.0's engines.node is ^24.22.3: refuse a Node 24 base below that floor.
+    expect(df).toMatch(/RUN node -e .*process\.versions\.node.*24\.22\.3/)
+    expect(df).toMatch(/is below 24\.22\.3, DSH 0\.3\.0 refuses it/)
     // The dsh CLI is a dependency of profiles/reviewer-ci itself (not a
     // separate `npm install -g`), so it shares the profile's own pnpm
     // resolution graph — a second, disjoint install of the same core
