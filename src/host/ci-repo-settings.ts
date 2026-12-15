@@ -3,9 +3,9 @@ import { fetchRepoFile } from './forge/gitlab/mr-api.js'
 import { REPO_CONFIG_PATH, parseRepoConfig, type RepoReviewConfig } from './repo-config.js'
 
 /**
- * `.maestro-review.yml` from the project's default branch, for the CI trigger
- * and the DSH host alike. Never the MR head or the branch it targets: the
- * author chooses both. Problems become warnings, never a failed review.
+ * `.maestro-review.yml` from the project's default branch. Never the MR head
+ * or the branch it targets: the author chooses both. Problems become warnings,
+ * never a failed review.
  */
 export async function loadRepoSettings(
   fetcher: typeof fetch, opts: { baseUrl: string; token: string; projectId: number },

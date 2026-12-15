@@ -3,7 +3,7 @@
  * into a review session.
  *
  * Session format v4 requires the producer to name itself (`plugin:<package>`)
- * and rejects the retired bare `kind: 'plugin'`. `kind: 'user'` is admissible
+ * and rejects the bare `kind: 'plugin'`. `kind: 'user'` is admissible
  * but false: these prompts are machine-initiated, and consumers classify a turn
  * by this kind — dsh-maestro-memory's write guard documents that
  * plugin-initiated turns carry no per-turn write duty.

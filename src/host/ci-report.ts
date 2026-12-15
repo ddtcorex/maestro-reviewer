@@ -60,7 +60,7 @@ export async function discoverReviewReports(
   return out
 }
 
-/** Pure. Skipped runs (push-gate, coexistence) are counted apart from reviews. */
+/** Pure. Skipped runs (push-gate, already-reviewed check) are counted apart from reviews. */
 export function buildPeriodicReport(reports: ReviewReport[], opts: { since: string; projectPaths: Map<number, string> }): PeriodicReport {
   const rows = new Map<number, ProjectRow & { mrSet: Set<number> }>()
   const toolCalls: Record<string, number> = {}

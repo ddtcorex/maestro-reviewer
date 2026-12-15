@@ -4,26 +4,24 @@
 
 ## Purpose
 
-The Maestro merge-request review engine and its GitLab CI flow. The DSH host
-features (webhook intake, project mappings and local worktrees, the Settings
-section, Telegram digests) are not part of this package: the engine is driven
-here by the CI label and the `resolve` CLI.
+The Maestro merge-request review engine and its GitLab CI flow. The engine is
+driven by the CI label and the `resolve` CLI.
 
 Names by boundary: npm package = `@ddtcorex/maestro-reviewer`; Cordis patch rows = `maestro-review-host` (the package root, mounts the skill provider) and `maestro-review-engine` (provides the `reviewEngine` service); the reviewer-ci profile adds `maestro-review-ci-trigger`.
 
 ## Layout
 
-Host code lives in `src/host/` (flat `rootDir`, emits `lib/index.js`); there is no client bundle:
+Source lives in `src/host/` (flat `rootDir`, emits `lib/index.js`); there is no client bundle:
 
-- `engine.ts`: `createReviewEngine` (one run: history, signals, incremental block, agents, comment posting, dedupe outcomes) over a `CodeAccess` of `diff`, `clone` or `workspace`; `toModelSelection`; `engine-row.ts` is the row `maestro-review-engine`.
-- `orchestrator.ts`: the run's building blocks: prompts, comment builders, agent turn checks, `runReviewAndAudit` / `runDiffOnlyReview` and their in-flight dedupe, `declineUnmappedDeepReview`.
+- `engine.ts`: `createReviewEngine` (one run: history, signals, incremental block, agents, comment posting, dedupe outcomes) over a `CodeAccess` of `diff` or `clone`; `engine-row.ts` is the row `maestro-review-engine`.
+- `orchestrator.ts`: the run's building blocks: prompts, comment builders, agent turn checks, `runReviewAndAudit` / `runDiffOnlyReview`.
 - `forge/types.ts`: `ReviewForge`; `forge/gitlab/`: `gitlabForge`, the per-agent GitLab tools (`gitlab-client.ts`), auth headers (`gitlab-auth.ts`, `PRIVATE-TOKEN` vs `JOB-TOKEN` via `GITLAB_TOKEN_KIND`), MR REST calls and the finding poster (`mr-api.ts`), award markers (`review-signals.ts`).
-- `providers/ci-trigger.ts`: CI entry: builds the `ReviewRequest` and the engine options from the job environment (`ciAccess`, `ciModel`), push-gate, coexistence yield, the deep request (label) and its removal.
+- `providers/ci-trigger.ts`: CI entry: builds the `ReviewRequest` and the engine options from the job environment (`ciAccess`, `ciModel`), push-gate, completed-marker check, the deep request (label) and its removal.
 - `ci-resolve.ts` / `ci-resolve-run.ts` / `ci-resolve-cli.ts`: the reviewer pipeline's `resolve` job (pure route and child-pipeline rules, the GitLab reads, the CLI run by `docker/resolve.sh`).
-- `review-marker.ts` / `ci-coexist.ts` / `ci-clone.ts`: comment marker and metadata, yield checks, CI source clone.
+- `review-marker.ts` / `ci-coexist.ts` / `ci-clone.ts`: comment marker and metadata, completed-marker and running-review checks, CI source clone.
 - `review-findings-tool.ts` (registers `report_review_findings`) / `review-history.ts` / `severity.ts` / `incremental.ts`.
 - `govard-lint-detection.ts`: whether the govard CLI lint run may be demanded: the `bash` tool resolves for the agent AND `govard` is executable on PATH.
-- `events.ts`: `ReviewRequest` / `ReviewResult` types; `index.ts`: host `apply()` (row `maestro-review-host`); `source.ts`: the source kind stamped on injected review messages; `skill-provider.ts` / `skills-tool.ts`: the bundled `skills/` dir and profile loading; `tool-policy.ts`: deny-list of host tools a review agent must not call.
+- `events.ts`: `ReviewRequest` / `ReviewResult` types; `index.ts`: `apply()` (row `maestro-review-host`); `source.ts`: the source kind stamped on injected review messages; `skill-provider.ts` / `skills-tool.ts`: the bundled `skills/` dir and profile loading; `tool-policy.ts`: deny-list of harness tools a review agent must not call.
 - Review-run tools: `hyva-theme-inspect-tool.ts`, `hyva-csp-scan-tool.ts`, `layout-xml-tool.ts`, `module-check-tool.ts`, `phtml-escape-scan-tool.ts`, `scope-split-tool.ts`, `perf-log-stats-tool.ts`.
 - `augment.d.ts` / `dsh-skill.d.ts`: ambient type declarations.
 - `presets/`: agent presets (`maestro-reviewer`, `maestro-auditor` as bundle patch rows); `skills/dsh-native-tools/`: the capability to tool and CLI command map.
@@ -38,7 +36,7 @@ Host code lives in `src/host/` (flat `rootDir`, emits `lib/index.js`); there is 
 ```sh
 pnpm verify   # tsc --noEmit
 pnpm build    # tsc -> lib/
-pnpm test     # vitest run (engine-exports.test.ts needs lib/)
+pnpm test     # vitest run
 ```
 
 ## Git workflow
@@ -103,13 +101,13 @@ minute locally, with zero release steps:**
   2. Exec `/entrypoint.sh` itself, not `dsh --profile reviewer-ci`
      directly — the `REVIEW_LLM_*` bring-your-own route only activates
      inside `entrypoint.sh`'s settings-file switch.
-  3. The push-gate (`already reviewed`), the coexistence check (`webhook
-     already reviewed`), **and stale `eyes`/`white_check_mark` award-emoji
-     markers** all key off state already on the MR — clear all three
-     before a repeat run (`glab api
+  3. The push-gate (`already reviewed at`), the completed-marker check
+     (`already reviewed <sha>`), **and stale `eyes`/`white_check_mark`
+     award-emoji markers** all key off state already on the MR; clear all
+     three before a repeat run (`glab api
      projects/<id>/merge_requests/<iid>/award_emoji` to list, `DELETE
-     .../award_emoji/<id>` to clear), or push a genuinely fresh commit —
-     otherwise the run silently short-circuits ("skipping") without
+     .../award_emoji/<id>` to clear), or push a genuinely fresh commit.
+     Otherwise the run silently short-circuits ("skipping") without
      exercising anything, and looks identical to a real pass.
   4. `REVIEW_ON_PUSH` is unset by default, so a second push to an
      already-opened MR never re-reviews — open a **fresh MR** (new branch)
@@ -173,8 +171,7 @@ the appendix for one release cycle.
    (must be `chore/release-X.Y.Z`), rig-proof (the file must hold the full
    HEAD SHA plus tier 1 and tier 2 PASS markers), skills-diff (the profile
    lock diff touches only skills entries), checks (canonical gate order
-   verify, then build, then test; build precedes test because `lib/` is
-   gitignored and `engine-exports.test.ts` needs it). It never commits,
+   verify, then build, then test). It never commits,
    pushes, merges, or tags; on success it prints the exact branch, PR, and
    guarded tag commands to run yourself. Then PR, CI green, **human
    `APPROVED`**, squash-merge.
@@ -238,7 +235,7 @@ the appendix for one release cycle.
    calling the release done**: trigger a review that produces a fresh head
    SHA (the push-gate skips a SHA that already has a completed run, so
    retrying an old pipeline/job proves nothing — see
-   [Coexistence](docs/ci-reviewer-setup.md#6-coexistence-ci-yields-to-webhook)
+   [Already-reviewed skip](docs/ci-reviewer-setup.md#9-already-reviewed-skip)
    for the push-gate). A green Docker push is evidence the image *built*,
    not that a review actually completes — steps 1-4 alone shipped a silently
    broken image twice (0.7.0, 0.7.1) before this step existed, because the
@@ -297,9 +294,8 @@ docker push ddtcorex/maestro-reviewer:latest
 - **Tool-only review subagents**: review/audit subagents run with tool-only presets; findings are written via the `report_review_findings` tool, not free text.
 - **Secrets**: never log or commit real tokens. In CI, `REVIEW_GITLAB_TOKEN` must be a PAT/group token (`api` scope); `CI_JOB_TOKEN` is read-only for posting (probed on GitLab 18.11); redact it from clone URLs and errors.
 - **CI trust model**: never read identity or configuration from a trigger. The reviewer project forbids pipeline variables, and its pipeline file lives in a separate config project protected for Maintainers only (Custom CI config path `<file>@<project>`), because GitLab requires anyone triggering a protected downstream branch to be able to merge it, so the reviewer branch itself must let Developers merge; `resolve` learns the MR from GitLab (GraphQL `pipeline.upstream`, the upstream ref, MR labels) and writes the child pipeline with literal values. Per-project settings are reviewer variables scoped `review/<source project id>`; a project route is all or nothing. Reviewer-project reads use `REVIEW_RESOLVE_TOKEN` (Maintainer, environment scope `resolve`, never present in the review job); source reads use `REVIEW_GITLAB_TOKEN`. No backward compatibility shims.
-- **CI flow**: `providers/ci-trigger.ts` owns the push-gate and coexistence yield and calls the engine with an explicit access: quick with no or the generic profile is `diff`, a framework profile and deep are `clone` (a plain worktree, no vendor or govard linking, static-only auditor). The engine never reads CI variables. CI yields to the webhook flow, never the reverse.
-- **Engine exports are a contract**: the retired review host imported `lib/` modules by path, so treat them as a public surface; rename or move one only together with the consumers you know about, and keep `tests/engine-exports.test.ts` in step.
+- **CI flow**: `providers/ci-trigger.ts` owns the push-gate and completed-marker check and calls the engine with an explicit access: quick with no or the generic profile is `diff`, a framework profile and deep are `clone` (a plain worktree, no vendor or govard linking, static-only auditor). The engine takes its configuration from the caller and reads only `REVIEW_REPORT_DIR` for the failed-report path.
 
 ## Validation
 
-`pnpm verify` + `pnpm build` + `pnpm test` green before any success claim, and a real GitLab pipeline for CI behavior. Webhook intake is not shipped here.
+`pnpm verify` + `pnpm build` + `pnpm test` green before any success claim, and a real GitLab pipeline for CI behavior.

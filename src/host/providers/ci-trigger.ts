@@ -44,7 +44,7 @@ export interface CiEnvConfig {
   mode: 'quick' | 'deep'
   dryRun: boolean
   reviewProfile?: ReviewSkillProfile
-  /** Mirror of Settings UI autoRereviewOnPush (default off): re-review new pushes. */
+  /** REVIEW_ON_PUSH: re-review new pushes (default off). */
   rereviewOnPush: boolean
   /** The MR carries the deep label (written by the resolve job): one deep review per head SHA. */
   deepRequested: boolean
@@ -141,7 +141,7 @@ export function parseCiEnvConfig(env: Record<string, string | undefined>): CiEnv
   })
 }
 
-/** The one field a webhook payload carries that env vars don't — orchestrator fetches the diff itself. */
+/** Source branch of the MR; the engine fetches the diff itself. */
 export async function fetchMrSourceBranch(config: CiEnvConfig, fetcher: typeof fetch = fetch): Promise<string> {
   return (await fetchMrDetail(config, fetcher)).sourceBranch
 }
@@ -188,7 +188,7 @@ export function ciFanout(config: CiEnvConfig): Pick<EngineRunOptions, 'fanout' |
   return { ...(config.fanout !== undefined ? { fanout: config.fanout } : {}), ...(config.deepModel !== undefined ? { deepModel: config.deepModel } : {}) }
 }
 
-/** The pinned model, else the host default (no Settings UI in CI). */
+/** The pinned model, else the default model service selection. */
 export function ciModel(ctx: Context, config: CiEnvConfig): ModelSelection {
   if (config.reviewModel !== undefined) return { provider: config.reviewModel.provider, model: config.reviewModel.model }
   return ctx.agentDefaultModel?.currentSelection() ?? { provider: 'fallback', model: 'fallback' }
@@ -214,13 +214,13 @@ export async function runCiTrigger(
   const eff = effectiveConfig({ ...(config.reviewProfile !== undefined ? { profile: config.reviewProfile } : {}), ignoreGlobs: config.envIgnoreGlobs, fanout: config.envFanout }, file)
   const { fanout: _envOnly, ...rest } = config
   const effConfig: CiEnvConfig = { ...rest, reviewProfile: eff.profile, ignoreGlobs: eff.ignoreGlobs, ...(eff.fanout !== undefined ? { fanout: eff.fanout } : {}) }
-  // Push-gate (mirror of the webhook autoRereviewOnPush semantics): the bridge fires
-  // on every MR pipeline, so skip when this exact head SHA already completed — and
-  // skip new pushes too unless REVIEW_ON_PUSH=1. A re-run then gets the H6 incremental
-  // block from history for free. Cache miss (no history) fails open toward running.
-  // State comes from GitLab (spec §4.1): the newest bot review comment. The runner
-  // cache is per runner and races across concurrent jobs, so it is only a fallback
-  // when GitLab cannot be read.
+  // Push-gate: the bridge fires on every MR pipeline, so skip when this exact
+  // head SHA already completed, and skip new pushes too unless REVIEW_ON_PUSH=1.
+  // A re-run then gets the H6 incremental block from history for free. Cache
+  // miss (no history) fails open toward running. State comes from GitLab
+  // (spec §4.1): the newest bot review comment. The runner cache is per runner
+  // and races across concurrent jobs, so it is only a fallback when GitLab
+  // cannot be read.
   const history = deps.history ?? { lastCompletedReview }
   let prior: { headSha?: string; baseSha?: string; partial?: boolean; capped?: boolean; findings?: Array<{ code: string; fingerprint: string; severity: string }> } | undefined
   let botUserId: number | undefined
@@ -231,10 +231,8 @@ export async function runCiTrigger(
     console.error(`[review] review state unreadable from GitLab (${err instanceof Error ? err.message : String(err)}), falling back to the runner cache`)
     prior = await history.lastCompletedReview(config.sourceProjectId, config.mrIid)
   }
-  // The reviewer-ci profile's own projectMappings is always [], so the
-  // orchestrator's mapping lookup on projectPath never matches regardless
-  // of its exact value — but the real path feeds the comment header and
-  // View-MR link, so prefer it over the synthetic project/<id> fallback.
+  // Prefer the real project path for the comment header and View-MR link over
+  // the synthetic project/<id> fallback.
   const options: EngineRunOptions = {
     gitlab: { baseUrl: config.gitlabBaseUrl, token: config.gitlabToken, botUsername: config.botUsername },
     access: ciAccess(effConfig),
@@ -319,10 +317,10 @@ export async function runCiTrigger(
     // A partial prior review does not count: the next run must be full, as for the same head.
     result = { ok: true, summary: `patch unchanged since ${prior.headSha}, skipping`, failures: [], durationMs: 0 }
   } else if (await hasCompletedReviewForSha(coFetcher, config.gitlabBaseUrl, config.gitlabToken, config.sourceProjectId, config.mrIid, headSha, botUserId)) {
-    // Coexistence (CI yields to webhook): the CI history store is invisible to
-    // the webhook flow and vice versa, so check the MR itself for a completed
-    // review marker of this SHA or an in-flight eyes marker before booting.
-    result = { ok: true, summary: `webhook already reviewed ${headSha}, skipping`, failures: [], durationMs: 0 }
+    // A completed review of this SHA is already on the MR: skip before booting
+    // any agent. The check reads the MR itself, so it sees reviews left by any
+    // job using the same bot account.
+    result = { ok: true, summary: `already reviewed ${headSha}, skipping`, failures: [], durationMs: 0 }
   } else if (await hasRunningEyes(coFetcher, config.gitlabBaseUrl, config.gitlabToken, config.sourceProjectId, config.mrIid, botUserId)) {
     result = { ok: true, summary: 'another review is running, skipping', failures: [], durationMs: 0 }
   } else {

@@ -123,7 +123,7 @@ describe('runCiTrigger push-gate from GitLab state', () => {
 
 describe('a partial review of the same head (I2)', () => {
   const fakeWriteFile = (async () => {}) as unknown as typeof import('node:fs/promises').writeFile
-  const partialBody = (sha: string) => `## Review\n\n${reviewMarker(sha, 'webhook')}\n${encodeReviewMeta({ ...meta(sha), partial: true })}`
+  const partialBody = (sha: string) => `## Review\n\n${reviewMarker(sha, 'ci-quick')}\n${encodeReviewMeta({ ...meta(sha), partial: true })}`
 
   it('does not count as reviewed: the CI job reviews the whole MR', async () => {
     const { parseCiEnvConfig, runCiTrigger } = await import('../src/host/providers/ci-trigger.js')

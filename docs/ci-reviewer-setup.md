@@ -5,9 +5,8 @@ projects being reviewed. One **reviewer project** holds the secrets and runs
 the reviewer image, one small **config project** holds the pipeline file, and
 each **source project** adds a bridge job that carries no secrets. Each source
 project can use its own AI provider and key, configured on the reviewer
-project. The engine is driven here by the CI flow only: a webhook host is not part of
-this harness, so the CI label and `maestro-reviewer resolve` are the triggers,
-see [Coexistence](#9-coexistence-ci-yields-to-webhook).
+project. The CI label and `maestro-reviewer resolve` are the triggers, see
+[Already-reviewed skip](#9-already-reviewed-skip).
 
 Files in this package:
 
@@ -27,10 +26,10 @@ Contents:
 6. [Onboarding another source project](#6-onboarding-another-source-project)
 7. [Push-gate and re-review](#7-push-gate-and-re-review)
 8. [Model selection](#8-model-selection)
-9. [Coexistence: CI yields to webhook](#9-coexistence-ci-yields-to-webhook)
+9. [Already-reviewed skip](#9-already-reviewed-skip)
 10. [Upgrading](#10-upgrading)
 11. [Troubleshooting](#11-troubleshooting)
-12. [Host observability (webhook flow)](#12-host-observability-webhook-flow)
+12. [Debugging a run](#12-debugging-a-run)
 
 ---
 
@@ -507,9 +506,7 @@ and commit titles are redacted too; anything the agents write to GitLab has
 its HTML comments escaped, so no agent text can forge a review marker.
 
 Limits: phone numbers in a national format and lowercase `password: value`
-lines are not recognised; the DSH host flow (webhook) redacts its worktree
-only when no runtime audit runs (a runtime audit needs the real files), and a
-review stops if that redaction fails; and in
+lines are not recognised; a review stops if checkout redaction fails; and in
 a CI checkout the git history (`git log -p`,
 `git diff <base>..HEAD`) still holds the raw values because the lint needs
 it, so a secret is only as safe as the agent's refusal to read history.
@@ -545,7 +542,7 @@ head SHA before booting any agent:
 | Same head SHA already reviewed | `already reviewed at <sha>, skipping` |
 | New commits, `REVIEW_ON_PUSH` unset | `new commits since <sha> but REVIEW_ON_PUSH is not set, skipping` |
 | New commits, `REVIEW_ON_PUSH=1` | runs (quick gets the incremental-changes block) |
-| Head SHA has a completed bot review marker | `webhook already reviewed <sha>, skipping` |
+| Head SHA has a completed bot review marker | `already reviewed <sha>, skipping` |
 | The bot's eyes award is on the MR | `another review is running, skipping` |
 | Deep requested, bot deep review exists for the SHA | `deep review already completed at <sha>, skipping` (label removed) |
 
@@ -567,7 +564,7 @@ be read, and a per-MR `resource_group` runs one review per MR at a time.
 
 `REVIEW_MODEL_PROVIDER` + `REVIEW_MODEL` pin a model on the default route only.
 
-## 9. Coexistence: CI yields to webhook
+## 9. Already-reviewed skip
 
 CI-posted comments end with an invisible marker and a metadata block:
 
@@ -577,15 +574,10 @@ CI-posted comments end with an invisible marker and a metadata block:
 ```
 
 Before booting, every CI review skips when a completed bot marker for the
-same head SHA exists, or when the bot's eyes award shows a review in flight.
-The webhook path posts **marker-free** comments, so webhook and CI on the same
-head SHA both post. Pick one flow per MR: mapped projects normally use the
-webhook, CI deep on demand. The CI flow only sees a webhook review in flight
-when both flows use the same GitLab user.
-
-Webhook triggers are not part of this harness. Every review here starts from
-the CI label, which runs the quick or the deep flow as configured on the
-project.
+same head SHA exists (`already reviewed <sha>, skipping`), or when the bot's
+eyes award shows a review in flight. Both checks read GitLab state left by
+the token's own user, so a review from any job using the same bot account is
+recognised.
 
 ## 10. Upgrading
 
@@ -649,8 +641,8 @@ works by design; test it on a separate reviewer project.
 | job uses an old image | `REVIEWER_IMAGE` is pinned on purpose; bump it in the config project's file |
 | reports or artifacts missing | the entrypoint must `cd $CI_PROJECT_DIR` before capturing the report dir; keep that line if you fork `entrypoint.sh` |
 
-## 12. Host observability
+## 12. Debugging a run
 
-There is no host process in this harness: the CI flow writes its log and its
-report artifacts to the job, and `maestro-reviewer resolve` prints the resolved
-config as JSON. Debug from those two, not from a web host.
+The CI flow writes its log and report artifacts to the job, and
+`maestro-reviewer resolve` prints the resolved config as JSON. Debug from
+those two.

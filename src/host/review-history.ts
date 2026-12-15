@@ -21,7 +21,7 @@ export interface ReviewHistoryEntry {
 }
 
 const HISTORY_CAP = 100
-const STALE_RUNNING_MS = 2 * 60 * 60_000 // 2h — host restart can leave running without finish
+const STALE_RUNNING_MS = 2 * 60 * 60_000 // 2h: a process restart can leave running without finish
 
 export function historyPath(dshHome?: string): string {
   const home = dshHome ?? process.env.DSH_HOME ?? join(homedir(), '.dsh')
@@ -54,7 +54,7 @@ function failStaleRunning(entries: ReviewHistoryEntry[]): boolean {
   for (const e of entries) {
     if (e.status === 'running' && now - e.startedAt > STALE_RUNNING_MS) {
       e.status = 'failed'
-      e.error = e.error ?? 'auto-failed: stale running review (host restart or crash)'
+      e.error = e.error ?? 'auto-failed: stale running review (process restart or crash)'
       e.finishedAt = e.finishedAt ?? now
       mutated = true
     }

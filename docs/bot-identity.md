@@ -35,7 +35,7 @@ differently:
 
 | Key | Where it comes from | What uses it |
 |---|---|---|
-| **User id** | `GET /user` with `REVIEW_GITLAB_TOKEN`, at run time | the "already reviewed" gate (the latest summary note with review metadata), the coexistence check, the "another review is running" check (eyes award), which `/maestro` commands were already answered |
+| **User id** | `GET /user` with `REVIEW_GITLAB_TOKEN`, at run time | the "already reviewed" gate (the latest summary note with review metadata), the completed-marker check, the "another review is running" check (eyes award), which `/maestro` commands were already answered |
 | **Username** | `REVIEW_BOT_USERNAME` (default `maestro-bot`), a plain case sensitive string | its own threads (the dedupe the model is told to apply, and the open finding keys for engine findings), which finding codes it raised (dismiss counting), removing its own award markers (eyes, check mark, warning) |
 
 In both cases a note only counts as the reviewer's when it also carries a

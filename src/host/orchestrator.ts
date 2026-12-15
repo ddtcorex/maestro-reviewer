@@ -9,7 +9,7 @@ import { reviewMarker, resolveFlow, encodeReviewMeta, buildReviewMeta, type Revi
 
 /**
  * The review run's building blocks: prompts, comment builders, agent turn
- * checks, the worktree and diff-only run flows and their in-flight dedupe.
+ * checks and the worktree and diff-only run flows.
  * The engine (engine.ts) composes them.
  */
 
@@ -94,9 +94,8 @@ export function buildReviewerScopePrompt(opts: ReviewerScopePromptOpts): string 
 
 /**
  * Build a user-friendly GitLab Markdown comment for a completed review.
- * Shared design language with `reviewDigestText` (Telegram HTML) — same
- * header, status, findings structure, footer. Both use `🤖 Maestro Review`
- * as the anchor so filtering/search stays consistent.
+ * Uses the `🤖 Maestro Review` header as the anchor so filtering/search stays
+ * consistent.
  */
 export function buildReviewComment(opts: {
   projectPath: string
@@ -133,7 +132,7 @@ export function buildReviewComment(opts: {
   }
   const metaLine = metaBits.join(' · ')
   const scopeNote = opts.isDiffOnly === true
-    ? '> **Scope:** Diff-only — reviewed the GitLab diff without a local checkout, Magento environment, static analysis, or tests. For a full review, add this project in Settings → Maestro and mention again.\n\n'
+    ? '> **Scope:** Diff-only \u2014 reviewed the GitLab diff without a local checkout, Magento environment, static analysis, or tests. For a full review, set REVIEW_PROFILE or request a deep review.\n\n'
     : ''
   const findingsLine = opts.findings !== undefined
     ? (() => {
@@ -442,7 +441,7 @@ function normalizeAssistantEventStreams(events: unknown[]): unknown[] {
 }
 
 /** Full review + performance audit; resolves to the comment body that was posted. */
-/** Marker for CI-posted comments; webhook payloads carry no headSha and stay marker-free. */
+/** Marker for a posted comment with a head SHA; comments without one stay marker-free. */
 function commentMarker(payload: ReviewRequest): { sha: string; flow: ReviewFlow } | undefined {
   if (payload.headSha === undefined) return undefined
   return { sha: payload.headSha, flow: resolveFlow(payload.mode) }
@@ -572,8 +571,8 @@ export async function runDiffOnlyReview(payload: ReviewRequest, deps: DiffOnlyRe
 
 /**
  * Branch names accepted before they reach a `git` shell-out. `sourceBranch`
- * comes straight from the webhook body, fully attacker-controlled
- * for anyone who knows the shared webhook secret — so a value like
+ * comes from the GitLab merge request data and is attacker-controlled by
+ * anyone who can open a branch or merge request, so a value like
  * `--upload-pack=/tmp/evil.sh` must never reach `git fetch`/`git worktree add`
  * as anything other than an inert ref name. Rejects leading `-` (flag
  * injection) and `..` (path-traversal-flavored ref segments) even though the

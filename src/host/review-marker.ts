@@ -1,9 +1,9 @@
 /**
- * Machine-readable review comment identity (spec: coexistence §4-5).
+ * Machine-readable review comment identity.
  *
- * Every posted review comment (webhook + CI, quick + deep) ends with an
- * invisible marker so the CI flow can detect "this head SHA already has a
- * completed review" without access to the webhook's history store.
+ * Every posted review comment (CI, quick or deep) ends with an invisible
+ * marker so a later CI run can detect "this head SHA already has a completed
+ * review" from GitLab state alone.
  */
 
 import { createHash } from 'node:crypto'
@@ -11,7 +11,7 @@ import type { PremiseSource, ReviewFinding } from './review-findings-tool.js'
 
 const PREMISE_SOURCES: readonly PremiseSource[] = ['model', 'text', 'both']
 
-export type ReviewFlow = 'ci-quick' | 'ci-deep' | 'webhook'
+export type ReviewFlow = 'ci-quick' | 'ci-deep'
 
 export function reviewMarker(sha: string, flow: ReviewFlow): string {
   return `<!-- maestro-review sha=${sha} flow=${flow} status=completed -->`
@@ -23,9 +23,11 @@ export function parseReviewMarker(body: string): { sha: string; flow: string; st
   return { sha: m[1], flow: m[2], status: m[3] }
 }
 
-/** CI detection is env-based (established pattern): the reviewer job always sets these. */
+/** CI detection is env-based: the reviewer job always sets SOURCE_PROJECT_ID. */
 export function resolveFlow(mode: 'quick' | 'deep'): ReviewFlow {
-  if (process.env.SOURCE_PROJECT_ID === undefined) return 'webhook'
+  if (process.env.SOURCE_PROJECT_ID === undefined || process.env.SOURCE_PROJECT_ID === '') {
+    throw new Error('cannot resolve the review flow: SOURCE_PROJECT_ID is not set')
+  }
   return mode === 'deep' ? 'ci-deep' : 'ci-quick'
 }
 

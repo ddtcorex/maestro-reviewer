@@ -407,7 +407,7 @@ describe('runResolve', () => {
   })
 
   it('accepts those variables at exactly * or at an exact review scope, and ignores wildcards on unrelated names', async () => {
-    const r = await run({ scopedVars: [{ key: 'REVIEW_MODE', scope: '*' }, { key: 'REVIEW_LLM_MODEL', scope: 'review/7' }, { key: 'TELEGRAM_CHAT_ID', scope: 'review/*' }] })
+    const r = await run({ scopedVars: [{ key: 'REVIEW_MODE', scope: '*' }, { key: 'REVIEW_LLM_MODEL', scope: 'review/7' }, { key: 'UNRELATED_CHAT_ID', scope: 'review/*' }] })
     expect(r.exitCode).toBe(0)
   })
 

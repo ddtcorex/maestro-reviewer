@@ -89,7 +89,7 @@ describe('dsh-native-tools skill', () => {
     for (const gone of ['maestro_get_skills', 'maestro_search_files']) expect(read()).not.toContain(gone)
   })
 
-  it('names no tool of the retired govard plugin', () => {
+  it('names no tool of the removed govard plugin', () => {
     // A map row for a tool that no longer ships sends the model after a call the
     // registry rejects. If a govard tool ever returns, it must be added to
     // OWNED_BY_THIS_PLUGIN or to a deliberately maintained list, not here.

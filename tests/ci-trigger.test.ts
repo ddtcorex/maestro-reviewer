@@ -138,9 +138,9 @@ describe('runCiTrigger push-gate', () => {
   })
 })
 
-describe('runCiTrigger coexistence yield', () => {
+describe('runCiTrigger completed-marker skip', () => {
   const fakeWriteFile = (async () => {}) as unknown as typeof import('node:fs/promises').writeFile
-  async function runYield(sha: string, notesBodies: string[], awards: Array<{ name: string }>) {
+  async function runSkipCheck(sha: string, notesBodies: string[], awards: Array<{ name: string }>) {
     const { parseCiEnvConfig, runCiTrigger } = await import('../src/host/providers/ci-trigger.js')
     const cfg = parseCiEnvConfig({ GITLAB_HOST: 'h', REVIEW_GITLAB_TOKEN: 'tok', SOURCE_PROJECT_ID: '1', MR_IID: '2' })
     const fetcher = vi.fn(async (url: string) => {
@@ -157,11 +157,11 @@ describe('runCiTrigger coexistence yield', () => {
     return { result, ran: (fakeCtx.reviewEngine.run as ReturnType<typeof vi.fn>).mock.calls.length > 0 }
   }
 
-  it('skips when another flow already completed this SHA', async () => {
-    const { result, ran } = await runYield('abc123', ['x <!-- maestro-review sha=abc123 flow=webhook status=completed --> y'], [])
+  it('skips when a completed bot marker already covers this SHA', async () => {
+    const { result, ran } = await runSkipCheck('abc123', ['x <!-- maestro-review sha=abc123 flow=ci-quick status=completed --> y'], [])
     expect(ran).toBe(false)
     expect(result.ok).toBe(true)
-    expect(result.summary).toMatch(/already reviewed/)
+    expect(result.summary).toBe('already reviewed abc123, skipping')
   })
 
   it('threads headSha into the review request', async () => {

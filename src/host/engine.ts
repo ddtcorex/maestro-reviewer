@@ -221,8 +221,8 @@ async function writeFailedReport(mrIid: number, body: string): Promise<void> {
 }
 
 /** First line + bounded excerpt of a posted report, for the history log.
- *  Word-boundary truncation so Telegram never shows half-cut code (`:src="item…`).
- *  If the report starts with the markdown header, strip it — Telegram already has its own header.
+ *  Word-boundary truncation so the summary never ends with half-cut code (`:src="item…`).
+ *  If the report starts with the markdown header, strip it: the summary has its own header.
  */
 export function summarizeReport(body: string | undefined): string | undefined {
   if (body === undefined) return undefined
@@ -407,14 +407,14 @@ export function createEngineAgents(ctx: Context): EngineAgents {
           return result
         } catch (retryErr) {
           const retryMsg = getTurnErrorMessage(lastHandle) ?? (retryErr instanceof Error ? retryErr.message : String(retryErr))
-          throw new Error(`Review model ${primaryOptions.provider}/${primaryOptions.model} with reasoningEffort "${String(primaryOptions.reasoningEffort)}" is unsupported (${originalMsg}). Retried without reasoningEffort but still failed: ${retryMsg}. Remove reasoningEffort in Settings → Maestro → Review model or choose a reasoning-capable model.`)
+          throw new Error(`Review model ${primaryOptions.provider}/${primaryOptions.model} with reasoningEffort "${String(primaryOptions.reasoningEffort)}" is unsupported (${originalMsg}). Retried without reasoningEffort but still failed: ${retryMsg}. Remove reasoningEffort from the review model configuration or choose a reasoning-capable model.`)
         }
       }
       if (err instanceof Error && err.message.includes('did not successfully load the required')) {
         const effort = String(primaryOptions.reasoningEffort)
         const hint = primaryOptions.reasoningEffort === undefined
           ? `${err.message}. Check that maestro-skills are installed and DSH was restarted after install.`
-          : `${err.message}. Model ${primaryOptions.provider}/${primaryOptions.model} with reasoningEffort "${effort}" may be unsupported — check Settings → Maestro → Review model. Original turn likely failed with UNSUPPORTED_REASONING_EFFORT — see session.jsonl.zstd turn/end.`
+          : `${err.message}. Model ${primaryOptions.provider}/${primaryOptions.model} with reasoningEffort "${effort}" may be unsupported. Check the review model configuration. The original turn likely failed with UNSUPPORTED_REASONING_EFFORT; see session.jsonl.zstd turn/end.`
         throw new Error(hint)
       }
       throw err
@@ -792,9 +792,8 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
         return { ok: false, summary: undefined, failures: [message], durationMs: Date.now() - t0, ...telemetry() }
       }
     } catch (err) {
-      // Surface failures as a result instead of an unhandled rejection, so both
-      // the fire-and-forget webhook path and an awaiting CI caller observe the
-      // same outcome.
+      // Surface failures as a result instead of an unhandled rejection, so
+      // callers observe the same outcome.
       const message = err instanceof Error ? err.message : String(err)
       console.error(`maestro-orchestrator: review run failed for MR !${String(payload.mrIid)}:`, err)
       return { ok: false, summary: undefined, failures: [message], durationMs: Date.now() - t0, ...telemetry() }

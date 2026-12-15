@@ -8,12 +8,12 @@ const f = (x: unknown) => x as unknown as typeof fetch
 
 describe('ci-coexist', () => {
   it('finds a completed marker for the same SHA', async () => {
-    const n = notes([[BOT, 'x <!-- maestro-review sha=abc123 flow=webhook status=completed --> y']])
+    const n = notes([[BOT, 'x <!-- maestro-review sha=abc123 flow=ci-quick status=completed --> y']])
     await expect(hasCompletedReviewForSha(f(n), 'https://h', 't', 1, 2, 'abc123', BOT)).resolves.toBe(true)
     expect(n).toHaveBeenCalledWith('https://h/api/v4/projects/1/merge_requests/2/notes?per_page=100&sort=desc&order_by=created_at', expect.anything())
   })
   it('ignores markers for other SHAs', async () => {
-    const n = notes([[BOT, '<!-- maestro-review sha=deadbee flow=webhook status=completed -->']])
+    const n = notes([[BOT, '<!-- maestro-review sha=deadbee flow=ci-quick status=completed -->']])
     await expect(hasCompletedReviewForSha(f(n), 'https://h', 't', 1, 2, 'abc123', BOT)).resolves.toBe(false)
   })
   it('ignores a completed marker pasted by anyone but the bot user', async () => {

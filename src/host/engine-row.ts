@@ -4,7 +4,7 @@ import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type {} from '@deepseek-ai/dsh-session-title'
 import { createReviewEngine, type ReviewEngine } from './engine.js'
 
-/** Row `maestro-review-engine`: provides the review engine to the CI trigger and to host plugins. */
+/** Row `maestro-review-engine`: provides the review engine to the CI trigger. */
 export const name = 'maestro-review-engine'
 export const inject = ['agentDefaultModel', 'agents', 'agentPresets', 'sessionTitle']
 
