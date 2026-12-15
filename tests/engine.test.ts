@@ -1,3 +1,6 @@
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/host/ci-clone.js', () => ({
@@ -123,5 +126,48 @@ describe('notify duration', () => {
     expect(status).toBe('completed')
     expect(typeof durationMs).toBe('number')
     expect(durationMs).toBeLessThan(100)
+  })
+})
+
+describe('failed report location', () => {
+  const failingForge = {
+    mrHeadSha: async () => 'abc', mrBaseSha: async () => 'b', compare: async () => undefined,
+    reviewScope: async () => ({ files: [{ path: 'a', bytes: 1 }], skipped: [] }),
+    postNote: async () => { throw new Error('GitLab API error 500') },
+    replyToDiscussion: async () => {}, postFindings: async () => {},
+    signals: () => ({ start: async () => {}, finish: async () => {} }), mountAgentTools: async () => {},
+  }
+
+  it('writes the failed report into REVIEW_REPORT_DIR', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'failed-report-'))
+    process.env.REVIEW_REPORT_DIR = dir
+    process.env.SOURCE_PROJECT_ID = '1'
+    try {
+      const { agents } = fakeAgents()
+      const engine = await engineWith(agents)
+      await engine.run(payload(), { gitlab, access: { kind: 'diff' }, model, agentTimeoutMs: 1000, forge: failingForge as any })
+      const files = await readdir(dir)
+      expect(files).toHaveLength(1)
+      expect(files[0]).toMatch(/^2-\d+\.md$/)
+    } finally {
+      delete process.env.REVIEW_REPORT_DIR
+      delete process.env.SOURCE_PROJECT_ID
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('logs and skips the failed report when REVIEW_REPORT_DIR is unset', async () => {
+    delete process.env.REVIEW_REPORT_DIR
+    process.env.SOURCE_PROJECT_ID = '1'
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { agents } = fakeAgents()
+      const engine = await engineWith(agents)
+      await engine.run(payload(), { gitlab, access: { kind: 'diff' }, model, agentTimeoutMs: 1000, forge: failingForge as any })
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/REVIEW_REPORT_DIR/))
+    } finally {
+      warn.mockRestore()
+      delete process.env.SOURCE_PROJECT_ID
+    }
   })
 })

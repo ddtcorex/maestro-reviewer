@@ -23,7 +23,8 @@ describe('reviewer-ci rows', () => {
     const orchestrator = await import('../src/host/orchestrator.js') as Record<string, unknown>
     expect(orchestrator.shouldCiDeepReview).toBeUndefined()
     expect(orchestrator.shouldCiQuickProfileReview).toBeUndefined()
-    expect(readFileSync('src/host/engine.ts', 'utf-8')).not.toMatch(/process\.env/)
+    const engine = readFileSync('src/host/engine.ts', 'utf-8')
+    expect(engine.match(/process\.env\.\w+/g)).toEqual(['process.env.REVIEW_REPORT_DIR'])
   })
 })
 

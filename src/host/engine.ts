@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile as readFileText, realpath, rm, stat, writeFile
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { join, resolve as resolvePath } from 'node:path'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import type { Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -211,7 +211,11 @@ async function removeWorktree(worktreePath: string): Promise<void> {
 }
 
 async function writeFailedReport(mrIid: number, body: string): Promise<void> {
-  const dir = join(homedir(), '.dsh', 'maestro', 'failed-reports')
+  const dir = process.env.REVIEW_REPORT_DIR?.trim()
+  if (!dir) {
+    console.warn('[review] failed report not written: REVIEW_REPORT_DIR is not set')
+    return
+  }
   await mkdir(dir, { recursive: true })
   await writeFile(join(dir, `${mrIid}-${Date.now()}.md`), body, 'utf-8')
 }
