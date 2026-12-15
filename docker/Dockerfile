@@ -11,7 +11,7 @@ FROM node:${NODE_VERSION}-slim AS runtime
 ARG CI_COMMIT_SHA=""
 ARG CI_COMMIT_TAG=""
 # DSH 0.3.0 refuses Node below 24.22.3 (engines.node ^24.22.3 || >=26.13.1).
-RUN node -e "const [major, minor, patch] = process.versions.node.split('.').map(Number); if (major === 24 && (minor < 22 || (minor === 22 && patch < 3))) { console.error('node ' + process.versions.node + ' is below 24.22.3, DSH 0.3.0 refuses it'); process.exit(1) }"
+RUN node -e "const [major, minor, patch] = process.versions.node.split('.').map(Number); if (major === 24 && (minor < 22 || (minor === 22 && patch < 3))) { console.error('node ' + process.versions.node + ' is below 24.22.3, DSH 0.3.0 refuses it'); process.exit(1) } if (major !== 24) { console.error('node ' + process.versions.node + ' is not on the 24.22.3 line, DSH 0.3.0 refuses it'); process.exit(1) }"
 RUN apt-get update && apt-get install -y --no-install-recommends tini ca-certificates git \
  && rm -rf /var/lib/apt/lists/* \
  && corepack enable && corepack prepare pnpm@11.7.0 --activate

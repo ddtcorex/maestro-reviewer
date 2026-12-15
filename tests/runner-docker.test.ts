@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 
 describe('docker', () => {
   it('Dockerfile installs everything from registries (no host-checkout COPY)', () => {
@@ -39,6 +40,18 @@ describe('docker', () => {
     expect(df).toMatch(/ENTRYPOINT.*entrypoint\.sh/)
     // CI deep reviews clone the source at the MR head SHA — git must exist in the image.
     expect(df).toMatch(/apt-get install[^&]*\bgit\b/)
+  })
+
+  it('refuses a Node base that does not satisfy ^24.22.3', () => {
+    const df = readFileSync('docker/Dockerfile', 'utf-8')
+    const line = /^RUN (node -e ".*")$/m.exec(df)?.[1]
+    expect(line).toBeDefined()
+    const script = line!.slice('node -e "'.length, -1)
+    const run = (version: string) => spawnSync(process.execPath, ['-e',
+      `Object.defineProperty(process.versions, 'node', { value: ${JSON.stringify(version)} });\n${script}`], { encoding: 'utf-8' })
+    for (const version of ['24.22.3', '24.23.0']) expect(run(version).status, version).toBe(0)
+    for (const version of ['24.22.0', '22.24.0', '25.0.0', '26.14.0']) expect(run(version).status, version).toBe(1)
+    expect(run('24.22.0').stderr).toContain('node 24.22.0 is below 24.22.3, DSH 0.3.0 refuses it')
   })
 
   it('ships the resolve job command: resolve.sh runs the compiled resolve CLI', () => {
