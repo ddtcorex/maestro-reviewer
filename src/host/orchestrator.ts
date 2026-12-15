@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { finalAssistantOutput } from '@deepseek-ai/dsh-subagent'
 import type { AgentHandle, ModelSelection } from '@deepseek-ai/dsh-agent'
@@ -375,8 +374,7 @@ export async function whenIdleWithTimeout(handle: AgentHandle, timeoutMs: number
 
 export interface ReviewAndAuditDeps {
   localRepoPath: string
-  /** `keySuffix` isolates concurrent reviews of one MR (quick vs deep). */
-  ensureWorktree(localRepoPath: string, sourceBranch: string, projectId: number, mrIid: number, keySuffix?: string): Promise<string>
+  ensureWorktree(localRepoPath: string, sourceBranch: string, projectId: number, mrIid: number): Promise<string>
   removeWorktree(worktreePath: string): Promise<void>
   runReviewer(worktreePath: string, payload: ReviewRequest): Promise<ReviewOutcome>
   runAuditor(worktreePath: string, payload: ReviewRequest): Promise<string>
@@ -393,39 +391,12 @@ export interface DiffOnlyReviewDeps {
 }
 
 /**
- * MRs currently being reviewed, so a duplicate webhook delivery (GitLab retries,
- * or an "open" immediately followed by an "update") does not start a second
- * worktree/agent run for the same MR while the first is still in flight.
- *
- * Keyed on `(projectId, mrIid)`, not `mrIid` alone: GitLab's `iid` is scoped to
- * its project, so two different projects both track MR !7 concurrently — keying
- * on `mrIid` alone would make the second event silently dedupe against the
- * first project's unrelated run (or stomp its worktree directory).
- */
-const inFlightKeys = new Set<string>()
-
-function reviewKey(payload: ReviewRequest): string {
-  const scope = payload.scope.kind === 'mr' ? 'mr' : `discussion:${payload.scope.discussionId}`
-  const sha = typeof payload.pushSha === 'string' && payload.pushSha !== '' ? `:${payload.pushSha}` : ''
-  return `${payload.projectId}:${payload.mrIid}:${payload.mode}:${scope}:${payload.trigger}${sha}`
-}
-
-/**
- * Stable 8-char hex suffix of the review key, so distinct concurrent reviews
- * (quick + deep of one MR) never share one worktree directory.
- */
-export function reviewKeyHash(payload: ReviewRequest): string {
-  return createHash('sha1').update(reviewKey(payload)).digest('hex').slice(0, 8)
-}
-
-/**
- * `projectId`/`mrIid` are typed as `number` but arrive from `gitlab-webhook.ts`'s
- * `JSON.parse(raw)` with no runtime shape check (a pure TypeScript type assertion) —
- * so at runtime they could be any JSON value despite the type. Both flow, unvalidated,
- * into `ensureWorktree`'s worktree path (`path.join` normalizes `..` segments, so a
- * crafted value can escape `/tmp`), `postComment`'s GitLab API URL (sent with the org's
- * real token), the in-flight `reviewKey`, and `runReviewer`/`runAuditor`'s
- * sessionId/`writeFailedReport`'s filename. Validated once, here, before any of those, same trust boundary as
+ * `projectId`/`mrIid` are typed as `number` but arrive parsed from the job
+ * environment with no runtime shape check, so at runtime they could be any
+ * value despite the type. Both flow, unvalidated, into the clone and worktree
+ * paths, `postComment`'s GitLab API URL (sent with the org's real token), and
+ * `runReviewer`/`runAuditor`'s sessionId and `writeFailedReport`'s filename.
+ * Validated once, here, before any of those, same trust boundary as
  * `assertSafeBranchName` below.
  */
 function assertSafeId(value: number, label: string): void {
@@ -506,111 +477,53 @@ export function buildAuditorPrompt(): string {
 export async function runReviewAndAudit(payload: ReviewRequest, deps: ReviewAndAuditDeps): Promise<string> {
   assertSafeId(payload.projectId, 'projectId')
   assertSafeId(payload.mrIid, 'mrIid')
-  const key = reviewKey(payload)
-  if (inFlightKeys.has(key)) {
-    console.error(`maestro-orchestrator: deduped duplicate in-flight review key=${key} trigger=${payload.trigger}`)
-    return ''
-  }
-  inFlightKeys.add(key)
+  const worktreePath = await deps.ensureWorktree(deps.localRepoPath, payload.sourceBranch, payload.projectId, payload.mrIid)
+  const shouldAudit = payload.scope.kind === 'mr' && payload.mode === 'deep'
   try {
-    const worktreePath = await deps.ensureWorktree(deps.localRepoPath, payload.sourceBranch, payload.projectId, payload.mrIid, reviewKeyHash(payload))
-    const shouldAudit = payload.scope.kind === 'mr' && payload.mode === 'deep'
-    try {
-      const sections: string[] = []
-      const settled = await Promise.allSettled([
-        deps.runReviewer(worktreePath, payload),
-        ...(shouldAudit ? [deps.runAuditor(worktreePath, payload)] : []),
-      ])
-      const labels = ['Reviewer', 'Auditor']
-      if (settled[0].status === 'fulfilled') {
-        const { summary, failures, severityCounts } = settled[0].value
-        const meta = metaFor(payload, settled[0].value, deps as UsageDeps)
-        // Try to parse findings counts from summary like "2 new inline comment(s), 1 thread(s) updated."
-        const summaryText = summary ?? ''
-        const newMatch = /(\d+)\s+new inline/.exec(summaryText)
-        const replyMatch = /(\d+)\s+thread\(s\) updated/.exec(summaryText)
-        const newCount = newMatch !== null ? Number(newMatch[1]) : 0
-        const replyCount = replyMatch !== null ? Number(replyMatch[1]) : 0
-        // If deps carry gitlab context, use rich comment; otherwise fallback to simple
-        const richOpts = (deps as unknown as { gitlabBaseUrl?: string; reviewProfile?: string }).gitlabBaseUrl !== undefined
-          ? buildReviewComment({
-              projectPath: payload.projectPath,
-              mrIid: payload.mrIid,
-              gitlabBaseUrl: (deps as unknown as { gitlabBaseUrl: string }).gitlabBaseUrl,
-              mode: payload.mode,
-              profile: (deps as unknown as { reviewProfile?: string }).reviewProfile,
-              summary: summaryText,
-              failures,
-              findings: { newCount, replyCount, severityCounts },
-              marker: commentMarker(payload),
-              meta,
-              skipped: (deps as unknown as { skippedFiles?: string[] }).skippedFiles,
-              notices: (deps as unknown as { notices?: string[] }).notices,
-              ...partialOf(settled[0].value),
-            })
-          : `## 🤖 Maestro Review\n\n**\`${payload.projectPath}\` !${payload.mrIid}** · ✅ Completed · \`${payload.mode}\`${(deps as unknown as { reviewProfile?: string }).reviewProfile !== undefined ? ` · \`${(deps as unknown as { reviewProfile: string }).reviewProfile}\`` : ''}\n\n${summaryText}${failures.length > 0 ? `\n\n<details>\n<summary>⚠️ Failed to post (${failures.length})</summary>\n\n${failures.map((f) => `- \`${f}\``).join('\n')}\n\n</details>` : ''}`
-        sections.push(richOpts)
-      } else {
-        sections.push(`## 🤖 Maestro Review — Reviewer failed\n\n**\`${payload.projectPath}\` !${payload.mrIid}** · ❌ Failed\n\n${settled[0].reason instanceof Error ? settled[0].reason.message : String(settled[0].reason)}`)
-      }
-      const auditorResult = settled[1]
-      if (shouldAudit && auditorResult !== undefined && auditorResult.status === 'fulfilled') {
-        sections.push(auditorResult.value)
-      } else if (shouldAudit && auditorResult !== undefined && auditorResult.status === 'rejected') {
-        sections.push(`## ${labels[1]} failed\n\n${auditorResult.reason instanceof Error ? auditorResult.reason.message : String(auditorResult.reason)}`)
-      }
-      const body = sections.join('\n\n---\n\n')
-      try {
-        if (payload.scope.kind === 'discussion') await deps.replyToDiscussion(payload.scope.discussionId, body)
-        else await deps.postComment(body)
-      } catch (err) {
-        console.error(`maestro-orchestrator: posting review comment failed: ${err instanceof Error ? err.message : String(err)}`)
-        await deps.writeFailedReport(payload.mrIid, body)
-      }
-      return body
-    } finally {
-      await deps.removeWorktree(worktreePath)
+    const sections: string[] = []
+    const settled = await Promise.allSettled([
+      deps.runReviewer(worktreePath, payload),
+      ...(shouldAudit ? [deps.runAuditor(worktreePath, payload)] : []),
+    ])
+    const labels = ['Reviewer', 'Auditor']
+    if (settled[0].status === 'fulfilled') {
+      const { summary, failures, severityCounts } = settled[0].value
+      const meta = metaFor(payload, settled[0].value, deps as UsageDeps)
+      // Try to parse findings counts from summary like "2 new inline comment(s), 1 thread(s) updated."
+      const summaryText = summary ?? ''
+      const newMatch = /(\d+)\s+new inline/.exec(summaryText)
+      const replyMatch = /(\d+)\s+thread\(s\) updated/.exec(summaryText)
+      const newCount = newMatch !== null ? Number(newMatch[1]) : 0
+      const replyCount = replyMatch !== null ? Number(replyMatch[1]) : 0
+      // If deps carry gitlab context, use rich comment; otherwise fallback to simple
+      const richOpts = (deps as unknown as { gitlabBaseUrl?: string; reviewProfile?: string }).gitlabBaseUrl !== undefined
+        ? buildReviewComment({
+            projectPath: payload.projectPath,
+            mrIid: payload.mrIid,
+            gitlabBaseUrl: (deps as unknown as { gitlabBaseUrl: string }).gitlabBaseUrl,
+            mode: payload.mode,
+            profile: (deps as unknown as { reviewProfile?: string }).reviewProfile,
+            summary: summaryText,
+            failures,
+            findings: { newCount, replyCount, severityCounts },
+            marker: commentMarker(payload),
+            meta,
+            skipped: (deps as unknown as { skippedFiles?: string[] }).skippedFiles,
+            notices: (deps as unknown as { notices?: string[] }).notices,
+            ...partialOf(settled[0].value),
+          })
+        : `## 🤖 Maestro Review\n\n**\`${payload.projectPath}\` !${payload.mrIid}** · ✅ Completed · \`${payload.mode}\`${(deps as unknown as { reviewProfile?: string }).reviewProfile !== undefined ? ` · \`${(deps as unknown as { reviewProfile: string }).reviewProfile}\`` : ''}\n\n${summaryText}${failures.length > 0 ? `\n\n<details>\n<summary>⚠️ Failed to post (${failures.length})</summary>\n\n${failures.map((f) => `- \`${f}\``).join('\n')}\n\n</details>` : ''}`
+      sections.push(richOpts)
+    } else {
+      sections.push(`## 🤖 Maestro Review \u2014 Reviewer failed\n\n**\`${payload.projectPath}\` !${payload.mrIid}** · ❌ Failed\n\n${settled[0].reason instanceof Error ? settled[0].reason.message : String(settled[0].reason)}`)
     }
-  } finally {
-    inFlightKeys.delete(key)
-  }
-}
-
-/**
- * Review the GitLab diff without a local checkout. This deliberately has no
- * auditor or Magento profile: those require the mapped repository and its
- * environment. It is only reached for an explicit mention, never assignment.
- */
-/** Diff-only fallback review; resolves to the comment body that was posted. */
-export async function runDiffOnlyReview(payload: ReviewRequest, deps: DiffOnlyReviewDeps): Promise<string> {
-  assertSafeId(payload.projectId, 'projectId')
-  assertSafeId(payload.mrIid, 'mrIid')
-  const key = reviewKey(payload)
-  if (inFlightKeys.has(key)) {
-    console.error(`maestro-orchestrator: deduped duplicate in-flight review key=${key} trigger=${payload.trigger}`)
-    return ''
-  }
-  inFlightKeys.add(key)
-  try {
-    const outcome = await deps.runReviewer(payload)
-    const { summary, failures } = outcome
-    const diffBody = (deps as unknown as { gitlabBaseUrl?: string }).gitlabBaseUrl !== undefined
-      ? buildReviewComment({
-          projectPath: payload.projectPath,
-          mrIid: payload.mrIid,
-          gitlabBaseUrl: (deps as unknown as { gitlabBaseUrl: string }).gitlabBaseUrl,
-          mode: payload.mode,
-          summary: summary ?? '',
-          failures,
-          isDiffOnly: true,
-          marker: commentMarker(payload),
-          meta: metaFor(payload, outcome, deps as UsageDeps),
-          skipped: (deps as unknown as { skippedFiles?: string[] }).skippedFiles,
-          notices: (deps as unknown as { notices?: string[] }).notices,
-          ...partialOf(outcome),
-        })
-      : `## 🤖 Maestro Review — Diff-only\n\n> **Scope:** Diff-only — reviewed the GitLab diff without a local checkout, Magento environment, static analysis, or tests. For a full review, add this project in Settings → Maestro and mention again.\n\n${summary}${failures.length > 0 ? `\n\n<details>\n<summary>⚠️ Failed to post (${failures.length})</summary>\n\n${failures.map((f) => `- \`${f}\``).join('\n')}\n\n</details>` : ''}`
-    const body = diffBody
+    const auditorResult = settled[1]
+    if (shouldAudit && auditorResult !== undefined && auditorResult.status === 'fulfilled') {
+      sections.push(auditorResult.value)
+    } else if (shouldAudit && auditorResult !== undefined && auditorResult.status === 'rejected') {
+      sections.push(`## ${labels[1]} failed\n\n${auditorResult.reason instanceof Error ? auditorResult.reason.message : String(auditorResult.reason)}`)
+    }
+    const body = sections.join('\n\n---\n\n')
     try {
       if (payload.scope.kind === 'discussion') await deps.replyToDiscussion(payload.scope.discussionId, body)
       else await deps.postComment(body)
@@ -620,8 +533,41 @@ export async function runDiffOnlyReview(payload: ReviewRequest, deps: DiffOnlyRe
     }
     return body
   } finally {
-    inFlightKeys.delete(key)
+    await deps.removeWorktree(worktreePath)
   }
+}
+
+/** Diff-only review without a local checkout; resolves to the comment body that was posted. */
+export async function runDiffOnlyReview(payload: ReviewRequest, deps: DiffOnlyReviewDeps): Promise<string> {
+  assertSafeId(payload.projectId, 'projectId')
+  assertSafeId(payload.mrIid, 'mrIid')
+  const outcome = await deps.runReviewer(payload)
+  const { summary, failures } = outcome
+  const diffBody = (deps as unknown as { gitlabBaseUrl?: string }).gitlabBaseUrl !== undefined
+    ? buildReviewComment({
+        projectPath: payload.projectPath,
+        mrIid: payload.mrIid,
+        gitlabBaseUrl: (deps as unknown as { gitlabBaseUrl: string }).gitlabBaseUrl,
+        mode: payload.mode,
+        summary: summary ?? '',
+        failures,
+        isDiffOnly: true,
+        marker: commentMarker(payload),
+        meta: metaFor(payload, outcome, deps as UsageDeps),
+        skipped: (deps as unknown as { skippedFiles?: string[] }).skippedFiles,
+        notices: (deps as unknown as { notices?: string[] }).notices,
+        ...partialOf(outcome),
+      })
+    : `## 🤖 Maestro Review \u2014 Diff-only\n\n> **Scope:** Diff-only \u2014 reviewed the GitLab diff without a local checkout, Magento environment, static analysis, or tests. For a full review, set REVIEW_PROFILE or request a deep review.\n\n${summary}${failures.length > 0 ? `\n\n<details>\n<summary>⚠️ Failed to post (${failures.length})</summary>\n\n${failures.map((f) => `- \`${f}\``).join('\n')}\n\n</details>` : ''}`
+  const body = diffBody
+  try {
+    if (payload.scope.kind === 'discussion') await deps.replyToDiscussion(payload.scope.discussionId, body)
+    else await deps.postComment(body)
+  } catch (err) {
+    console.error(`maestro-orchestrator: posting review comment failed: ${err instanceof Error ? err.message : String(err)}`)
+    await deps.writeFailedReport(payload.mrIid, body)
+  }
+  return body
 }
 
 /**

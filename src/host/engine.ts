@@ -96,8 +96,7 @@ export interface EngineRunOptions {
   ignoreGlobs?: readonly string[]
   /**
    * Final status of a run, with the review duration measured from the MR
-   * signals start. Called once per run, except for a deduped worktree run;
-   * a deduped diff run is recorded and notified as completed.
+   * signals start. Called once per run.
    */
   notify?(status: 'completed' | 'failed', summary?: string, durationMs?: number): void
 }
@@ -216,8 +215,6 @@ async function writeFailedReport(mrIid: number, body: string): Promise<void> {
   await mkdir(dir, { recursive: true })
   await writeFile(join(dir, `${mrIid}-${Date.now()}.md`), body, 'utf-8')
 }
-
-export const DEDUPED_SUMMARY = 'Duplicate in-flight review deduped — see the active run.'
 
 /** First line + bounded excerpt of a posted report, for the history log.
  *  Word-boundary truncation so Telegram never shows half-cut code (`:src="item…`).
@@ -623,12 +620,6 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
       agentsStarted = true
       const postComment = (body: string) => forge.postNote(body)
       const replyToDiscussion = (discussionId: string, body: string) => forge.replyToDiscussion(discussionId, body)
-      const deduped = async (): Promise<ReviewResult> => {
-        console.error(`maestro-orchestrator: deduped duplicate in-flight review project=${payload.projectPath} mr=!${payload.mrIid} trigger=${payload.trigger}`)
-        await recordReviewFinish(historyId, { status: 'completed', summary: DEDUPED_SUMMARY })
-        await signals?.finish('completed')
-        return { ok: true, summary: DEDUPED_SUMMARY, failures: [], durationMs: Date.now() - t0, ...telemetry() }
-      }
       const completed = async (summary: string | undefined): Promise<ReviewResult> => {
         await recordReviewFinish(historyId, { status: 'completed', summary })
         notify('completed', summary)
@@ -740,7 +731,6 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
         }
         if (access.kind === 'diff') {
           const diffBody = await diffOnly()
-          // A deduped diff run returns '' and is still recorded as completed (unchanged behaviour).
           return await completed(summarizeReport(diffBody))
         }
         // CI checkout: clone the source at the head SHA and reuse the
@@ -789,7 +779,6 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
         } finally {
           await defaultRun('rm', ['-rf', cloneDir]).catch(() => {})
         }
-        if (fullBody === '') return await deduped()
         return await completed(summarizeReport(fullBody))
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
