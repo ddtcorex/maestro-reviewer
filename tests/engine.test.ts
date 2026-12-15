@@ -72,21 +72,6 @@ describe('review engine', () => {
     expect(cloneSourceRepo).toHaveBeenCalledWith(expect.objectContaining({ host: 'clone.example.com', headSha: 'abc123', token: 't' }))
   })
 
-  it('workspace: a missing branch falls back to diff and records the fallback summary', async () => {
-    const history = await import('../src/host/review-history.js')
-    const { agents, reviewerPaths } = fakeAgents()
-    const engine = await engineWith(agents)
-    const missing = Object.assign(new Error('no such branch'), { code: 'BRANCH_NOT_FOUND' })
-    const r = await engine.run(payload(), {
-      gitlab, model, agentTimeoutMs: 1000,
-      access: { kind: 'workspace', localRepoPath: '/repo', ensureWorktree: async () => { throw missing }, removeWorktree: async () => {}, auditor: 'runtime' },
-    })
-    expect(r.ok).toBe(true)
-    expect(r.summary).toMatch(/^fallback diff-only: branch feat\/x not found/)
-    expect(reviewerPaths).toEqual([undefined])
-    expect(vi.mocked(history.recordReviewFinish).mock.calls[0][1]).toMatchObject({ status: 'completed', summary: expect.stringMatching(/^fallback diff-only/) })
-  })
-
   it('records one history start and one finish per run, and notifies once with the final status', async () => {
     const history = await import('../src/host/review-history.js')
     const notify = vi.fn()

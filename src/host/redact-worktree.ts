@@ -50,12 +50,3 @@ export async function redactWorktree(root: string, opts: { maxBytes?: number } =
   await walk(abs)
   return { files, hits }
 }
-
-/**
- * Pure. Whether a DSH host worktree is redacted: always, except when a
- * runtime audit runs (a deep review of the whole MR with the runtime
- * auditor), which needs the real files for tests and the environment.
- */
-export function redactsWorkspace(p: { mode: string; scope: { kind: string } }, auditor: 'runtime' | 'static'): boolean {
-  return !(p.scope.kind === 'mr' && p.mode === 'deep' && auditor === 'runtime')
-}

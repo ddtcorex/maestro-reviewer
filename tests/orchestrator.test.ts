@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { isBranchNotFoundError } from '../src/host/orchestrator.js'
 import { postReviewFindings } from '../src/host/forge/gitlab/mr-api.js'
 
 describe('postReviewFindings path matching', () => {
@@ -74,13 +73,6 @@ describe('postReviewFindings path matching', () => {
     expect(calls).toHaveLength(1)
     expect((calls[0] as { body: string; position?: unknown }).position).toBeUndefined()
     expect((calls[0] as { body: string }).body).toMatch(/was deleted in this MR/)
-  })
-})
-
-describe('ensureWorktree branch-not-found fallback', () => {
-  it('recognises a missing remote branch error', async () => {
-    expect(isBranchNotFoundError(Object.assign(new Error(''), { stderr: "fatal: couldn't find remote ref test-branch" }))).toBe(true)
-    expect(isBranchNotFoundError(Object.assign(new Error(''), { stderr: 'fatal: unable to access' }))).toBe(false)
   })
 })
 

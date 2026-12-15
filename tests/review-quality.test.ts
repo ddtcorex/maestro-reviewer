@@ -134,17 +134,7 @@ describe('deterministic dedupe (C1)', () => {
   })
 })
 
-describe('host worktree redaction (I3)', () => {
-  it('runs exactly when no runtime audit runs', async () => {
-    const { redactsWorkspace } = await import('../src/host/redact-worktree.js')
-    const mr = { kind: 'mr' as const }
-    const disc = { kind: 'discussion' as const }
-    expect(redactsWorkspace({ mode: 'deep', scope: mr }, 'runtime')).toBe(false)
-    expect(redactsWorkspace({ mode: 'deep', scope: disc }, 'runtime')).toBe(true)
-    expect(redactsWorkspace({ mode: 'quick', scope: mr }, 'runtime')).toBe(true)
-    expect(redactsWorkspace({ mode: 'deep', scope: mr }, 'static')).toBe(true)
-  })
-
+describe('checkout redaction symlinks', () => {
   it('removes a symlink into .git, which the walk never redacts', async () => {
     const { symlink, lstat, mkdir } = await import('node:fs/promises')
     const root = await mkdtemp('/tmp/maestro-quality-')

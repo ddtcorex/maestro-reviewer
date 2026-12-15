@@ -30,7 +30,7 @@ import { REPO_CONFIG_PATH, configChangedInMr } from './repo-config.js'
 import { secretFindings } from './redact.js'
 import { checkDbSchemaWhitelist, detectFrameworkVersions, frameworkContextLine, whitelistFindings } from './composer-context.js'
 import { FEEDBACK_WINDOW, MUTE_THRESHOLD, deterministicToPost, mutedCodes } from './review-feedback.js'
-import { redactWorktree, redactsWorkspace } from './redact-worktree.js'
+import { redactWorktree } from './redact-worktree.js'
 import type { FindingSeverity } from './review-findings-tool.js'
 import type { ReviewRequest, ReviewResult } from './events.js'
 import { lastCompletedReview, recordReviewFinish, recordReviewStart } from './review-history.js'
@@ -43,7 +43,7 @@ import { mergeFindings } from './merge-findings.js'
 import { createStageTimer, sumUsage, usageFromSession, type AgentUsage, type TokenUsage } from './telemetry.js'
 import {
   agentOptionsForModel, assertSafeBranchName, assertTurnSucceededOrSalvage, auditorOutputFromSession, buildAuditorPrompt,
-  buildNothingReviewableComment, buildReviewerScopePrompt, getTurnErrorMessage, isBranchNotFoundError,
+  buildNothingReviewableComment, buildReviewerScopePrompt, getTurnErrorMessage,
   isUnsupportedReasoningError, mountAgentPreset, reviewerSummary, runDiffOnlyReview, runReviewAndAudit,
   whenIdleWithTimeout, withAuditorDegrade,
   type DiffOnlyReviewDeps, type ReviewAndAuditDeps, type ReviewOutcome,
@@ -51,10 +51,9 @@ import {
 
 /**
  * The review engine: one run of a review against an MR, from history and
- * signals through the agents to the posted comment. Callers decide whether a
- * review runs at all and with what configuration (the CI trigger from its
- * environment, the DSH host from user settings and project mappings); the
- * engine never reads either.
+ * signals through the agents to the posted comment. The CI trigger decides
+ * whether a review runs at all and with what configuration; the engine never
+ * reads the environment.
  */
 
 const execFileAsync = promisify(execFile)
@@ -67,31 +66,19 @@ const GIT_TIMEOUT_MS = 60_000
  */
 export const CI_WORKTREE_PATH = '/tmp/maestro-review-worktree'
 
-export type EnsureWorktree = (localRepoPath: string, sourceBranch: string, projectId: number, mrIid: number, keySuffix?: string) => Promise<string>
-
 /** How the engine reaches the code under review. */
 export type CodeAccess =
   /** The GitLab diff only, no checkout. */
   | { kind: 'diff' }
-  /** Clone the source at the head SHA from `host` (CI). */
+  /** Clone the source at the head SHA from `host`. */
   | { kind: 'clone'; host: string }
-  /** A local checkout the caller prepares worktrees from (DSH host). */
-  | {
-      kind: 'workspace'
-      localRepoPath: string
-      ensureWorktree: EnsureWorktree
-      removeWorktree(worktreePath: string): Promise<void>
-      teardownEnvironment?(worktreePath: string): Promise<void>
-      /** `static` degrades to reviewer-only when the auditor fails. */
-      auditor: 'runtime' | 'static'
-    }
 
 export interface EngineGitlab { baseUrl: string; token: string; botUsername: string }
 
 export interface EngineRunOptions {
   gitlab: EngineGitlab
   access: CodeAccess
-  /** Profile of checkout runs (clone default `generic`, workspace default `magento2`); diff runs use the payload's. */
+  /** Profile of checkout runs (clone default `generic`); diff runs use the payload's. */
   reviewProfile?: ReviewSkillProfile
   model: ModelSelection
   agentTimeoutMs: number
@@ -210,7 +197,7 @@ export interface ReviewChunk { label: string; files: string[] }
 
 export interface EngineAgents {
   reviewer(worktreePath: string | undefined, payload: ReviewRequest, run: AgentRunConfig, reviewProfile?: ReviewSkillProfile, incrementalBlock?: string, chunk?: ReviewChunk): Promise<ReviewOutcome>
-  auditor(worktreePath: string, payload: ReviewRequest, run: AgentRunConfig, opts?: { staticOnly?: boolean }): Promise<string>
+  auditor(worktreePath: string, payload: ReviewRequest, run: AgentRunConfig): Promise<string>
   answer?(payload: ReviewRequest, run: AgentRunConfig, prompt: string): Promise<string>
 }
 
@@ -433,7 +420,7 @@ export function createEngineAgents(ctx: Context): EngineAgents {
     }
   }
 
-  async function auditor(worktreePath: string, payload: ReviewRequest, run: AgentRunConfig, opts?: { staticOnly?: boolean }): Promise<string> {
+  async function auditor(worktreePath: string, payload: ReviewRequest, run: AgentRunConfig): Promise<string> {
     let handle: AgentHandle
     const agentOptions = agentOptionsForModel(run.model)
     try {
@@ -453,7 +440,7 @@ export function createEngineAgents(ctx: Context): EngineAgents {
     }
     ctx.sessionTitle.rename(handle.agent.session, `Maestro Auditor — MR !${payload.mrIid} (${payload.projectPath})`)
     try {
-      const prompt = buildAuditorPrompt({ staticOnly: opts?.staticOnly === true, cliAvailable: detectGovardLint(ctx, handle.agent) })
+      const prompt = buildAuditorPrompt()
       handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: prompt }], source: { kind: REVIEW_SOURCE_KIND } }))
       await whenIdleWithTimeout(handle, run.agentTimeoutMs)
       const output = auditorOutputFromSession(handle.agent.session)
@@ -756,94 +743,51 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
           // A deduped diff run returns '' and is still recorded as completed (unchanged behaviour).
           return await completed(summarizeReport(diffBody))
         }
+        // CI checkout: clone the source at the head SHA and reuse the
+        // worktree machinery; quick stays reviewer-only (runReviewAndAudit's
+        // shouldAudit). No govard/vendor linking (plain fetch + worktree).
+        const profile = opts.reviewProfile ?? 'generic'
+        const cloneDir = join('/tmp', `maestro-ci-src-${payload.projectId}-${payload.mrIid}`)
+        // D3: make the MR merge base reachable from the head in the shallow clone.
+        const baseSha = currentBaseSha
+        timer.mark('fetch')
+        await cloneSourceRepo({ fetcher: fetch, run: defaultRun, host: access.host, projectId: payload.projectId, sourceBranch: payload.sourceBranch, headSha: payload.headSha as string, token: gitlab.token, dir: cloneDir, ...(baseSha ? { baseSha } : {}) })
+        timer.mark('clone')
         let fullBody: string
-        if (access.kind === 'clone') {
-          // CI checkout: clone the source at the head SHA and reuse the
-          // worktree machinery; quick stays reviewer-only (runReviewAndAudit's
-          // shouldAudit). No govard/vendor linking (plain fetch + worktree).
-          const profile = opts.reviewProfile ?? 'generic'
-          const cloneDir = join('/tmp', `maestro-ci-src-${payload.projectId}-${payload.mrIid}`)
-          // D3: make the MR merge base reachable from the head in the shallow clone.
-          const baseSha = currentBaseSha
-          timer.mark('fetch')
-          await cloneSourceRepo({ fetcher: fetch, run: defaultRun, host: access.host, projectId: payload.projectId, sourceBranch: payload.sourceBranch, headSha: payload.headSha as string, token: gitlab.token, dir: cloneDir, ...(baseSha ? { baseSha } : {}) })
-          timer.mark('clone')
-          try {
-            const ciEnsureWorktree = async (repoPath: string, branch: string): Promise<string> => {
-              assertSafeBranchName(branch)
-              const wt = CI_WORKTREE_PATH
-              // No re-fetch: the clone already holds the head, and `fetch --depth` on a
-              // shallow repo would cut back the history the base check just deepened.
-              await defaultRun('git', ['worktree', 'remove', '--force', wt], repoPath).catch(() => {})
-              await defaultRun('git', ['worktree', 'add', '--detach', '--', wt, payload.headSha as string], repoPath)
-              // The agents' file tools read this checkout: redact it before any agent starts.
-              const r = await redactWorktree(wt)
-              if (r.hits > 0) console.log(`[review] redacted ${r.hits} value(s) in ${r.files} file(s) of the checkout`)
-              return wt
-            }
-            fullBody = await runReviewAndAudit(payload, {
-              localRepoPath: cloneDir,
-              ensureWorktree: ciEnsureWorktree,
-              removeWorktree,
-              runReviewer: (worktreePath, p) => review(worktreePath, p, profile),
-              runAuditor: withAuditorDegrade((worktreePath, p) => agents.auditor(worktreePath, p, agentRun, { staticOnly: true })),
-              postComment,
-              replyToDiscussion,
-              writeFailedReport,
-              gitlabBaseUrl: gitlab.baseUrl,
-              reviewProfile: profile,
-              usageTotal,
-              skippedFiles,
-              notices,
-              get muted() { return mutedList },
-              pathLimited: payload.pathPrefix !== undefined,
-              ...(opts.carryFindings !== undefined ? { carryFindings: opts.carryFindings } : {}),
-              baseSha: currentBaseSha,
-            } as unknown as ReviewAndAuditDeps)
-          } finally {
-            await defaultRun('rm', ['-rf', cloneDir]).catch(() => {})
+        try {
+          const ciEnsureWorktree = async (repoPath: string, branch: string): Promise<string> => {
+            assertSafeBranchName(branch)
+            const wt = CI_WORKTREE_PATH
+            // No re-fetch: the clone already holds the head, and `fetch --depth` on a
+            // shallow repo would cut back the history the base check just deepened.
+            await defaultRun('git', ['worktree', 'remove', '--force', wt], repoPath).catch(() => {})
+            await defaultRun('git', ['worktree', 'add', '--detach', '--', wt, payload.headSha as string], repoPath)
+            // The agents' file tools read this checkout: redact it before any agent starts.
+            const r = await redactWorktree(wt)
+            if (r.hits > 0) console.log(`[review] redacted ${r.hits} value(s) in ${r.files} file(s) of the checkout`)
+            return wt
           }
-        } else {
-          const profile = opts.reviewProfile ?? 'magento2'
-          const runAuditor = (worktreePath: string, p: ReviewRequest) => agents.auditor(worktreePath, p, agentRun, access.auditor === 'static' ? { staticOnly: true } : undefined)
-          try {
-            fullBody = await runReviewAndAudit(payload, {
-              localRepoPath: access.localRepoPath,
-              // Redact the checkout the agents read, unless a runtime audit (env up, tests) needs the real files.
-              ensureWorktree: async (repoPath: string, branch: string, pid: number, iid: number, suffix?: string) => {
-                const wt = await access.ensureWorktree(repoPath, branch, pid, iid, suffix)
-                if (redactsWorkspace(payload, access.auditor)) {
-                  // Fail closed, as in CI: no agent reads a worktree that could not be redacted.
-                  const r = await redactWorktree(wt)
-                  if (r.hits > 0) console.log(`[review] redacted ${r.hits} value(s) in ${r.files} file(s) of the worktree`)
-                }
-                return wt
-              },
-              removeWorktree: access.removeWorktree,
-              ...(access.teardownEnvironment !== undefined ? { teardownEnvironment: access.teardownEnvironment } : {}),
-              runReviewer: (worktreePath, p) => review(worktreePath, p, profile),
-              runAuditor: access.auditor === 'static' ? withAuditorDegrade(runAuditor) : runAuditor,
-              postComment,
-              replyToDiscussion,
-              writeFailedReport,
-              gitlabBaseUrl: gitlab.baseUrl,
-              reviewProfile: profile,
-              usageTotal,
-              skippedFiles,
-              notices,
-              get muted() { return mutedList },
-              pathLimited: payload.pathPrefix !== undefined,
-              ...(opts.carryFindings !== undefined ? { carryFindings: opts.carryFindings } : {}),
-              baseSha: currentBaseSha,
-            } as unknown as ReviewAndAuditDeps)
-          } catch (err) {
-            const isBranchNotFound = (err as { code?: string })?.code === 'BRANCH_NOT_FOUND' || isBranchNotFoundError(err)
-            if (!isBranchNotFound) throw err
-            const diffBody = await diffOnly()
-            if (diffBody === '') return await deduped()
-            const branchNote = `fallback diff-only: branch ${payload.sourceBranch} not found on origin — ${summarizeReport(diffBody) ?? ''}`.trim()
-            return await completed(branchNote)
-          }
+          fullBody = await runReviewAndAudit(payload, {
+            localRepoPath: cloneDir,
+            ensureWorktree: ciEnsureWorktree,
+            removeWorktree,
+            runReviewer: (worktreePath, p) => review(worktreePath, p, profile),
+            runAuditor: withAuditorDegrade((worktreePath, p) => agents.auditor(worktreePath, p, agentRun)),
+            postComment,
+            replyToDiscussion,
+            writeFailedReport,
+            gitlabBaseUrl: gitlab.baseUrl,
+            reviewProfile: profile,
+            usageTotal,
+            skippedFiles,
+            notices,
+            get muted() { return mutedList },
+            pathLimited: payload.pathPrefix !== undefined,
+            ...(opts.carryFindings !== undefined ? { carryFindings: opts.carryFindings } : {}),
+            baseSha: currentBaseSha,
+          } as unknown as ReviewAndAuditDeps)
+        } finally {
+          await defaultRun('rm', ['-rf', cloneDir]).catch(() => {})
         }
         if (fullBody === '') return await deduped()
         return await completed(summarizeReport(fullBody))
