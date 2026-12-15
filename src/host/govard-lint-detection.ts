@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path'
  * environment commands the review prompts demand run through the shell tool, so
  * a host without the binary must not be told to run them.
  */
-export function govardOnPath(env: NodeJS.ProcessEnv = process.env): boolean {
+function govardOnPath(env: NodeJS.ProcessEnv = process.env): boolean {
   const path = env.PATH
   if (path === undefined || path === '') return false
   for (const entry of path.split(delimiter)) {

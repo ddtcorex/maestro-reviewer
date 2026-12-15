@@ -126,14 +126,6 @@ describe('review engine', () => {
   })
 })
 
-describe('toModelSelection', () => {
-  it('builds a selection from plain settings values, keeping the reasoning effort only when set', async () => {
-    const { toModelSelection } = await import('../src/host/engine.js')
-    expect(toModelSelection({ provider: 'p', model: 'm' })).toEqual({ provider: 'p', model: 'm' })
-    expect(toModelSelection({ provider: 'p', model: 'm', reasoningEffort: 'high' })).toEqual({ provider: 'p', model: 'm', reasoningEffort: 'high' })
-  })
-})
-
 describe('notify duration', () => {
   it('reports the review duration measured from the signals start, after the history and compare calls', async () => {
     const history = await import('../src/host/review-history.js')

@@ -5,7 +5,7 @@ import { join, resolve as resolvePath } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import type { Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import { createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { AgentHandle, ModelSelection } from '@deepseek-ai/dsh-agent'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
@@ -115,19 +115,6 @@ export interface EngineRunOptions {
   notify?(status: 'completed' | 'failed', summary?: string, durationMs?: number): void
 }
 
-/**
- * A model selection from plain settings values. Callers outside this package
- * use it instead of branding the reasoning effort with their own dsh-llm copy,
- * whose brand TypeScript treats as a different type.
- */
-export function toModelSelection(raw: { provider: string; model: string; reasoningEffort?: string }): ModelSelection {
-  return {
-    provider: raw.provider,
-    model: raw.model,
-    ...(raw.reasoningEffort === undefined ? {} : { reasoningEffort: ReasoningEffortId(raw.reasoningEffort) }),
-  }
-}
-
 export interface ReviewEngine {
   run(payload: ReviewRequest, opts: EngineRunOptions): Promise<ReviewResult>
   /** One reviewer-preset agent turn that answers `prompt` with text (MR commands); posts nothing. */
@@ -227,7 +214,7 @@ export interface EngineAgents {
   answer?(payload: ReviewRequest, run: AgentRunConfig, prompt: string): Promise<string>
 }
 
-export async function removeWorktree(worktreePath: string): Promise<void> {
+async function removeWorktree(worktreePath: string): Promise<void> {
   // Best-effort cleanup by design (a failure here must not block or fail the review that
   // already ran) — but a swallowed failure with zero visibility leaves an orphaned worktree
   // in /tmp undetectable, so log it rather than discarding it silently.
@@ -237,7 +224,7 @@ export async function removeWorktree(worktreePath: string): Promise<void> {
     })
 }
 
-export async function writeFailedReport(mrIid: number, body: string): Promise<void> {
+async function writeFailedReport(mrIid: number, body: string): Promise<void> {
   const dir = join(homedir(), '.dsh', 'maestro', 'failed-reports')
   await mkdir(dir, { recursive: true })
   await writeFile(join(dir, `${mrIid}-${Date.now()}.md`), body, 'utf-8')
