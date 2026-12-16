@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.1] - 2026-12-16
+
+### Fixed
+
+- The finding filters reread the review threads and merge request versions right before posting, so a reply to a thread the author answered while the agents ran is no longer posted; a failed reread keeps the snapshot. (#236)
+- The summary's severity counts leave out replies that report a fix. (#236)
+- Fan-out parts no longer collide on the agent session id when they start in the same millisecond, which failed one part and left its files unreviewed. (#236)
+
 ## [0.23.0] - 2026-12-16
 
 ### Added
