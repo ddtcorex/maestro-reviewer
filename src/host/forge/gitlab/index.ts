@@ -26,6 +26,17 @@ function redactAll(all: GitlabClient.GitlabDiff[], skipped: string[], truncated:
 
 export interface GitlabForgeConfig { baseUrl: string; token: string; botUsername: string }
 
+/** An MR's discussions, 100 a page, up to 20 pages; throws on a failed page. */
+async function* discussionPages<T>(mrApi: string, headers: Record<string, string>): AsyncGenerator<T[]> {
+  for (let page = 1; page <= 20; page++) {
+    const res = await GitlabClient.fetchWithTimeout(`${mrApi}/discussions?per_page=100&page=${page}`, { headers })
+    if (!res.ok) throw new Error(`GitLab API error ${res.status} reading discussions`)
+    const batch = await res.json() as T[]
+    yield batch
+    if (batch.length < 100) return
+  }
+}
+
 /** The GitLab forge, bound to one merge request. */
 export function gitlabForge(
   cfg: GitlabForgeConfig, mr: { projectId: number; mrIid: number }, opts: { ignoreGlobs?: readonly string[]; pathPrefix?: string } = {},
@@ -64,17 +75,13 @@ export function gitlabForge(
     openFindingKeys: async () => {
       const keys = new Set<string>()
       const headers = gitlabAuthHeaders(cfg.token)
-      for (let page = 1; page <= 20; page++) {
-        const res = await GitlabClient.fetchWithTimeout(`${mrApi}/discussions?per_page=100&page=${page}`, { headers })
-        // A partial read would hide open threads and repost them: fail instead, the caller degrades.
-        if (!res.ok) throw new Error(`GitLab API error ${res.status} reading discussions`)
-        const batch = await res.json() as Array<{ notes?: Array<{ author?: { username?: string }; body?: string; resolved?: boolean; position?: { new_path?: string } }> }>
+      // A partial read would hide open threads and repost them: the throw reaches the caller, which degrades.
+      for await (const batch of discussionPages<{ notes?: Array<{ author?: { username?: string }; body?: string; resolved?: boolean; position?: { new_path?: string } }> }>(mrApi, headers)) {
         for (const d of batch) {
           const first = d.notes?.[0]
           const code = /<!-- maestro-finding code=([A-Z][A-Z0-9-]{2,40}) -->/.exec(first?.body ?? '')?.[1]
           if (first !== undefined && isReviewerNote(first, first.author?.username === cfg.botUsername) && first.resolved !== true && code !== undefined && first.position?.new_path !== undefined) for (const k of openFindingKeys(code, first.position.new_path, first.body ?? '')) keys.add(k)
         }
-        if (batch.length < 100) break
       }
       return keys
     },
@@ -86,8 +93,12 @@ export function gitlabForge(
       if (!res.ok) throw new Error(`GitLab API error ${res.status} listing merge requests`)
       const mrs = (await res.json() as Array<{ iid: number }>).slice(0, window)
       const lists = await runWithConcurrency(mrs.map((m) => async () => {
-        const d = await GitlabClient.fetchWithTimeout(`${projectApi}/merge_requests/${m.iid}/discussions?per_page=100`, { headers })
-        return d.ok ? await d.json() as Array<{ notes?: [] }> : []
+        // Keeps the pages read before a failure: a shorter read can only miss a dismissal, never invent one.
+        const all: Array<{ notes?: [] }> = []
+        try {
+          for await (const batch of discussionPages<{ notes?: [] }>(`${projectApi}/merge_requests/${m.iid}`, headers)) all.push(...batch)
+        } catch { /* keep what was read */ }
+        return all
       }), 5)
       const discussions = lists.map((r) => (r.status === 'fulfilled' ? r.value : []))
       // Only Developer or above may mute a code: a Guest or an outside commenter must not silence findings.

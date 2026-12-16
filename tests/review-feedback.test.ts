@@ -81,6 +81,39 @@ describe('gitlab forge feedback', () => {
     expect(calls.filter((u) => u.includes('/members/all/'))).toHaveLength(2)
     expect(calls[0]).toContain('per_page=3')
   })
+
+  it('reads every discussion page, so a dismissal after the first 100 discussions counts', async () => {
+    const calls: string[] = []
+    const dev = { author: { username: 'dev', id: 11 }, body: '/maestro dismiss', system: false }
+    const filler = { notes: [{ author: { username: 'someone', id: 13 }, body: 'changed the description', system: true }] }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url)
+      if (/\/merge_requests\?/.test(url)) return new Response(JSON.stringify([{ iid: 1 }]), { status: 200 })
+      if (/\/members\/all\//.test(url)) return new Response(JSON.stringify({ access_level: 30 }), { status: 200 })
+      const page = Number(/[?&]page=(\d+)/.exec(url)?.[1] ?? 1)
+      return new Response(JSON.stringify(page === 1 ? Array(100).fill(filler) : [{ notes: [thread('RIG-A').notes[0], dev] }]), { status: 200 })
+    }))
+    const { gitlabForge } = await import('../src/host/forge/gitlab/index.js')
+    const forge = gitlabForge({ baseUrl: 'https://g', token: 't', botUsername: BOT }, { projectId: 5, mrIid: 9 })
+    expect(await forge.feedback(1)).toEqual(new Map([['RIG-A', 1]]))
+    expect(calls.filter((u) => u.includes('/discussions'))).toHaveLength(2)
+  })
+
+  it('keeps the pages read before a failed page: a shorter read can only miss a dismissal, never invent one', async () => {
+    const dev = { author: { username: 'dev', id: 11 }, body: '/maestro dismiss', system: false }
+    const filler = { notes: [{ author: { username: 'someone', id: 13 }, body: 'x', system: true }] }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (/\/merge_requests\?/.test(url)) return new Response(JSON.stringify([{ iid: 1 }, { iid: 2 }]), { status: 200 })
+      if (/\/members\/all\//.test(url)) return new Response(JSON.stringify({ access_level: 30 }), { status: 200 })
+      const iid = Number(/merge_requests\/(\d+)\/discussions/.exec(url)?.[1])
+      const page = Number(/[?&]page=(\d+)/.exec(url)?.[1] ?? 1)
+      if (iid === 1) return page === 1 ? new Response(JSON.stringify([{ notes: [thread('RIG-A').notes[0], dev] }, ...Array(99).fill(filler)]), { status: 200 }) : new Response('boom', { status: 500 })
+      return new Response(JSON.stringify([{ notes: [thread('RIG-A').notes[0], dev] }]), { status: 200 })
+    }))
+    const { gitlabForge } = await import('../src/host/forge/gitlab/index.js')
+    const forge = gitlabForge({ baseUrl: 'https://g', token: 't', botUsername: BOT }, { projectId: 5, mrIid: 9 })
+    expect(await forge.feedback(2)).toEqual(new Map([['RIG-A', 2]]))
+  })
 })
 
 describe('inline finding body', () => {
