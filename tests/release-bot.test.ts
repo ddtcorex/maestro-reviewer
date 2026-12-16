@@ -3,8 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  dependenciesMatch,
   findExistingPinPr,
   imageTagFor,
+  lockDiffOnlyReviewer,
+  pinReviewerLock,
   lockfileDiffAllowed,
   pinBranchFor,
   readLockedReviewerVersion,
@@ -102,11 +105,67 @@ describe('readLockedReviewerVersion', () => {
   })
 })
 
+const LOCK = readFileSync(new URL('../profiles/reviewer-ci/pnpm-lock.yaml', import.meta.url), 'utf8')
+const FROM = /'@ddtcorex\/maestro-reviewer@(\d+\.\d+\.\d+)':/.exec(LOCK)![1]
+const INTEGRITY = 'sha512-' + 'A'.repeat(86) + '=='
+
+describe('pinReviewerLock', () => {
+  it('moves only the reviewer lines to the new version and integrity', () => {
+    const after = pinReviewerLock(LOCK, { from: FROM, to: '9.8.7', integrity: INTEGRITY })
+    const a = LOCK.split('\n')
+    const b = after.split('\n')
+    expect(b.length).toBe(a.length)
+    const changed = b.filter((line, i) => line !== a[i])
+    expect(changed).toEqual([
+      '        specifier: 9.8.7',
+      expect.stringMatching(/^ {8}version: 9\.8\.7\(/),
+      "  '@ddtcorex/maestro-reviewer@9.8.7':",
+      `    resolution: {integrity: ${INTEGRITY}}`,
+      expect.stringMatching(/^ {2}'@ddtcorex\/maestro-reviewer@9\.8\.7\(.*\)':$/),
+    ])
+    const dir = mkdtempSync(join(tmpdir(), 'pin-lock-'))
+    writeFileSync(join(dir, 'pnpm-lock.yaml'), after)
+    expect(readLockedReviewerVersion(dir)).toBe('9.8.7')
+  })
+
+  it('refuses a lock that does not hold the expected reviewer version', () => {
+    expect(() => pinReviewerLock(LOCK, { from: '0.0.1', to: '9.8.7', integrity: INTEGRITY })).toThrow(/0\.0\.1/)
+  })
+})
+
+describe('lockDiffOnlyReviewer', () => {
+  it('accepts the text pin', () => {
+    const after = pinReviewerLock(LOCK, { from: FROM, to: '9.8.7', integrity: INTEGRITY })
+    expect(lockDiffOnlyReviewer(LOCK, after)).toEqual({ ok: true, others: [] })
+  })
+
+  it('names an edge another package moved, which a package-key guard misses', () => {
+    const moved = pinReviewerLock(LOCK, { from: FROM, to: '9.8.7', integrity: INTEGRITY }).replace('      zod: 4.6.6', '      zod: 4.6.7')
+    expect(lockDiffOnlyReviewer(LOCK, moved)).toEqual({ ok: false, others: ['      zod: 4.6.7'] })
+  })
+
+  it('rejects a lock whose line count changed', () => {
+    expect(lockDiffOnlyReviewer(LOCK, LOCK + '\nextra: 1\n').ok).toBe(false)
+  })
+})
+
+describe('dependenciesMatch', () => {
+  it('ignores key order', () => {
+    expect(dependenciesMatch({ dependencies: { a: '1', b: '2' } }, { dependencies: { b: '2', a: '1' } })).toBe(true)
+  })
+
+  it('sees a changed peer range', () => {
+    expect(dependenciesMatch({ peerDependencies: { c: '~4.1.0' } }, { peerDependencies: { c: '~4.2.0' } })).toBe(false)
+  })
+})
+
 describe('release-pin-and-image pin step', () => {
-  it('updates the reviewer to the exact tag version, since the profile pins an exact version that a bare update never moves', () => {
+  it('pins by editing the reviewer lines, never by letting pnpm re-resolve the profile', () => {
     const wf = readFileSync(new URL('../.github/workflows/release-pin-and-image.yml', import.meta.url), 'utf8')
     const step = wf.slice(wf.indexOf('- name: Pin the reviewer in profiles/reviewer-ci'), wf.indexOf('- name: Assert pin-only diff'))
-    expect(step).toContain('update "@ddtcorex/maestro-reviewer@${{ steps.version.outputs.version }}"')
-    expect(step).not.toMatch(/update @ddtcorex\/maestro-reviewer\s*$/m)
+    expect(step).toContain('pinReviewerLock')
+    expect(step).toContain('dependenciesMatch')
+    expect(step).not.toMatch(/pnpm[^\n]*(update|install)/)
+    expect(wf).toContain('lockDiffOnlyReviewer')
   })
 })

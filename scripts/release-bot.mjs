@@ -113,3 +113,53 @@ export async function findExistingPinPr(version, { runGh = defaultRunGh } = {}) 
 function defaultRunGh(args) {
   return Promise.resolve(execFileSync('gh', args, { encoding: 'utf-8' }).trim())
 }
+
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// pinReviewerLock(lock, { from, to, integrity }) moves the reviewer from
+// `from` to `to` in a pnpm lock by editing only its own lines: the importer
+// specifier and version, the package key and its integrity, and the snapshot
+// key. Letting pnpm re-resolve the profile also moves unrelated edges (zod
+// inside @modelcontextprotocol on the 0.23.1 pin), so the pin never calls it.
+// Only valid while `to` declares the same dependencies as `from`; the caller
+// checks that with dependenciesMatch. Throws naming any line it cannot find.
+export function pinReviewerLock(lock, { from, to, integrity }) {
+  const pkg = esc(REVIEWER_PACKAGE)
+  const edits = [
+    [new RegExp(`(\\n\\s+'${pkg}':\\n\\s+specifier: )${esc(from)}\\n(\\s+version: )${esc(from)}(\\(|\\n)`), `$1${to}\n$2${to}$3`, 'importer specifier and version'],
+    [new RegExp(`(\\n  '${pkg}@)${esc(from)}(':\\n\\s+resolution: \\{integrity: )[^}]+\\}`), `$1${to}$2${integrity}}`, 'package entry'],
+    [new RegExp(`(\\n  '${pkg}@)${esc(from)}(\\()`), `$1${to}$2`, 'snapshot entry'],
+  ]
+  let out = lock
+  for (const [re, by, what] of edits) {
+    if (!re.test(out)) throw new Error(`pnpm lock holds no ${REVIEWER_PACKAGE}@${from} ${what}`)
+    out = out.replace(re, by)
+  }
+  return out
+}
+
+// lockDiffOnlyReviewer(before, after) compares two locks line by line and
+// lists every changed line that is not a reviewer line: one naming the
+// package, or a specifier, version or resolution line within two lines of
+// one. A changed line count is reported as a change outside the reviewer.
+export function lockDiffOnlyReviewer(before, after) {
+  const a = before.split('\n')
+  const b = after.split('\n')
+  if (a.length !== b.length) return { ok: false, others: [`line count ${a.length} -> ${b.length}`] }
+  const others = []
+  for (let i = 0; i < b.length; i++) {
+    if (a[i] === b[i]) continue
+    const own = b[i].includes(REVIEWER_PACKAGE)
+      || (/^\s+(specifier|version|resolution):/.test(b[i]) && b.slice(Math.max(0, i - 2), i).some((l) => l.includes(REVIEWER_PACKAGE)))
+    if (!own) others.push(b[i])
+  }
+  return { ok: others.length === 0, others }
+}
+
+const sorted = (o) => JSON.stringify(Object.keys(o ?? {}).sort().map((k) => [k, o[k]]))
+
+// dependenciesMatch(a, b) is true when two package manifests (npm view
+// output) declare the same dependencies and peer dependencies.
+export function dependenciesMatch(a, b) {
+  return sorted(a.dependencies) === sorted(b.dependencies) && sorted(a.peerDependencies) === sorted(b.peerDependencies)
+}

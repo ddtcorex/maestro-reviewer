@@ -209,11 +209,11 @@ the appendix for one release cycle.
    `prefix`/`suffix` incident in the appendix); `git diff --stat
    profiles/reviewer-ci/pnpm-lock.yaml` touches only the
    `@ddtcorex/maestro-reviewer` entries (specifier, resolution, integrity);
-   the pin came from `pnpm --config.minimumReleaseAge=0 update
-   @ddtcorex/maestro-reviewer`, not a bare `install` (a plain `install`
-   keeps whatever version is already locked while it still satisfies the
-   range, and a version published minutes ago sits inside pnpm's 24h
-   `minimumReleaseAge` window). Then PR, CI green, `APPROVED`, merge.
+   the pin edited only the reviewer's own lock lines (the workflow never
+   lets pnpm re-resolve the profile, which moved unrelated edges on the
+   0.23.0 and 0.23.1 pins, and its guard fails on any other changed line;
+   a release that declares other dependencies than the locked one fails the
+   job by design and is pinned by hand through appendix A). Then PR, CI green, `APPROVED`, merge.
 4. **Image publish is CI-owned, verify the digests:** merging the pin PR
    runs `.github/workflows/release-pin-and-image.yml` job
    `build-and-push-image` on the master push touching
