@@ -7,7 +7,7 @@
 //   version      exact X.Y.Z, no prerelease
 //   clean-tree   `git status --porcelain` is empty
 //   branch       current branch is chore/release-X.Y.Z
-//   rig-proof    proof file holds the full HEAD SHA plus tier 1 + tier 2 PASS
+//   rig-proof    proof file holds the full HEAD SHA or the release build lib digest, plus tier 1 + tier 2 PASS
 //   skills-diff  the profile lock update touches only skills entries
 //   checks       `pnpm verify && pnpm build && pnpm test` is green
 //
@@ -16,7 +16,8 @@
 // guarded and require explicit human approval first.
 
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -41,8 +42,27 @@ export function parseVersion(v) {
   return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]) }
 }
 
-// checkRigProof(proofPath, headSha) verifies the local rig evidence: the
-// file must exist and contain the full HEAD SHA. Tier verdicts are judged
+// Same value as `cd <dir> && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum`.
+export function libDigest(dir) {
+  const files = []
+  const walk = (d, rel) => {
+    for (const name of readdirSync(d)) {
+      const p = join(d, name)
+      const r = `${rel}/${name}`
+      if (statSync(p).isDirectory()) walk(p, r)
+      else files.push(r)
+    }
+  }
+  walk(dir, '.')
+  files.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))
+  const fileHash = (f) => createHash('sha256').update(readFileSync(join(dir, f))).digest('hex')
+  return createHash('sha256').update(files.map((f) => `${fileHash(f)}  ${f}\n`).join('')).digest('hex')
+}
+
+// checkRigProof(proofPath, headSha, libSha256?) verifies the local rig evidence:
+// the file must exist and hold either the full HEAD SHA or the line
+// `lib sha256 <libSha256>` of the release build; a different recorded digest is
+// named with both values. Tier verdicts are judged
 // per tier section: a `=== tier N: ... ===` header line opens the tier-N
 // section (any other `=== ... ===` line closes it), and each of the tier-1
 // and tier-2 sections must exist, contain a PASS verdict line, and contain
@@ -58,14 +78,32 @@ const TIER_WORD_2 = /tier[\s-]*2(?!\d)/i
 const PASS_WORD = /\bpass(es|ed|ing)?\b/i
 const FAIL_WORD = /\bfail(ure|ed|s)?\b/i
 
-export function checkRigProof(proofPath, headSha) {
+export function checkRigProof(proofPath, headSha, libSha256) {
   let content
   try {
     content = readFileSync(proofPath, 'utf-8')
   } catch {
     return { ok: false, reason: `rig proof not found: ${proofPath}` }
   }
-  if (!content.includes(headSha)) {
+  const lines = content.split('\n').map((line) => line.trim())
+  const headAnchor = content.includes(headSha)
+  const digestAnchor =
+    libSha256 !== undefined && lines.includes(`lib sha256 ${libSha256}`)
+  if (!headAnchor && !digestAnchor) {
+    const foundLine = lines.find((line) => /^lib sha256\s+\S+/.test(line))
+    if (libSha256 !== undefined && foundLine !== undefined) {
+      const found = foundLine.replace(/^lib sha256\s+/, '')
+      return {
+        ok: false,
+        reason: `rig proof lib sha256 ${found} does not match the build lib sha256 ${libSha256}`,
+      }
+    }
+    if (libSha256 !== undefined) {
+      return {
+        ok: false,
+        reason: `rig proof names neither HEAD ${headSha} nor lib sha256 ${libSha256}`,
+      }
+    }
     return { ok: false, reason: `rig proof does not reference HEAD SHA ${headSha}` }
   }
   const problems = new Set()
@@ -310,8 +348,17 @@ function main() {
     fail('branch', `expected branch ${expectedBranch}, on ${branch}`)
   }
 
-  const proof = checkRigProof(args.rigProof, headSha)
-  if (!proof.ok) fail('rig-proof', proof.reason)
+  let proofContent
+  try {
+    proofContent = readFileSync(args.rigProof, 'utf-8')
+  } catch {
+    fail('rig-proof', `rig proof not found: ${args.rigProof}`)
+  }
+  const headAnchored = proofContent.includes(headSha)
+  if (headAnchored) {
+    const proof = checkRigProof(args.rigProof, headSha)
+    if (!proof.ok) fail('rig-proof', proof.reason)
+  }
 
   // Edits: reference sync (owns the root package.json bump too), then the
   // changelog entry. syncReferences must run before insertChangelog reads
@@ -375,6 +422,10 @@ function main() {
       execFileSync('pnpm', [script], { cwd: root, stdio: 'inherit' })
     } catch {
       fail('checks', `pnpm ${script} failed`)
+    }
+    if (script === 'build' && !headAnchored) {
+      const proof = checkRigProof(args.rigProof, headSha, libDigest(join(root, 'lib')))
+      if (!proof.ok) fail('rig-proof', proof.reason)
     }
   }
 

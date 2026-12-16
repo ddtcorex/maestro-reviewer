@@ -169,7 +169,8 @@ the appendix for one release cycle.
    `@ddtcorex/maestro-skills` specifier raise plus profile lock refresh. It
    fails closed naming the gate: version (exact `X.Y.Z`), clean-tree, branch
    (must be `chore/release-X.Y.Z`), rig-proof (the file must hold the full
-   HEAD SHA plus tier 1 and tier 2 PASS markers), skills-diff (the profile
+   HEAD SHA or the `lib sha256` of the release build, plus tier 1 and tier 2
+   PASS markers), skills-diff (the profile
    lock diff touches only skills entries), checks (canonical gate order
    verify, then build, then test). It never commits,
    pushes, merges, or tags; on success it prints the exact branch, PR, and
