@@ -139,9 +139,7 @@ export function apply(ctx: Context): void {
       },
       render: (_args, value) => [{
         type: 'text',
-        text: value.skills.length === 0
-          ? `Review profile "${value.profile}" loaded. No project-specific skills are required; review the diff against general correctness, security, and performance best practices.`
-          : value.skills.map(s => `## ${s.name}\n\n${s.content}`).join('\n\n---\n\n'),
+        text: value.skills.map(s => `## ${s.name}\n\n${s.content}`).join('\n\n---\n\n'),
       }],
     },
     async execute(args, exec) {
