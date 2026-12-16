@@ -297,7 +297,7 @@ Use the numeric project id (shown on the project's overview page), for example
 | Variable | Values | Meaning |
 |---|---|---|
 | `REVIEW_MODE` | `quick` (default), `deep` | `deep` makes every review of this project a deep one (costly); usually leave `quick` and request deep per MR with the label (5.2). |
-| `REVIEW_PROFILE` | `magento2`, `laravel`, `symfony`, `wordpress`, `generic` | Framework checklist. Unset or `generic`: diff-only review. A framework profile clones the source at the head SHA and reviews the checkout. An unknown value fails the job. |
+| `REVIEW_PROFILE` | `magento2`, `laravel`, `symfony`, `wordpress`, `typescript`, `go`, `rust`, `generic` | Profile checklist; every profile loads `lean-review`. `generic` is diff-only with the `lean-review` checklist; unset runs a diff-only review with no profile load. Every other profile clones the source at the head SHA and reviews the checkout. An unknown value fails the job. |
 | `REVIEW_ON_PUSH` | `1` | Re-review new pushes with an incremental-changes block. Unset: only the first review of an MR runs. |
 | `REVIEW_IGNORE_GLOBS` | comma-separated globs, for example `docs/**, **/*.svg` | Extra paths kept from the model, added to the defaults: `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`, `**/composer.lock`, `**/*.min.js`, `**/*.min.css`, `**/*.map`, `**/generated/**`, `pub/static/**`, `var/**`, `**/__snapshots__/**`, `**/i18n/*.csv`. A deleted file is matched on its old path. Skipped files are listed in the review comment; an MR whose every file matches gets one "Nothing reviewable" comment and no model call. A checkout review can still read a skipped file from the worktree. |
 | `REVIEW_FANOUT_FILES`, `REVIEW_FANOUT_BYTES` | positive integers; unset by default (one agent reviews the whole MR). Setting any `REVIEW_FANOUT_*` variable, or `fanout` in `.maestro-review.yml`, turns fan-out on with the others at `25` files and `150000` bytes of diff | Off by default because on a checkout every part explores the codebase again: on a real 90 file Magento MR, five parts took longer and cost more than one agent. Above either threshold the MR is reviewed in parallel parts: files are grouped by module (`app/code/<Vendor>/<Module>`, `app/design/<area>/<Vendor>`, else the first two directories), high risk files apart from the rest, each part within both thresholds (a single larger file is its own part); at most 6 parts, so a very large MR gets larger parts rather than a longer job. Parts skip the govard lint rule, which covers the whole MR. A review with a failed part is marked partial, and the next re-review covers the whole MR. Findings are merged, deduped and posted once; the comment says `Reviewed in N parallel parts` and names any part that failed. The review fails only when every part fails. |
@@ -366,7 +366,7 @@ cannot loosen the review of their own change. An MR that edits the file gets a
 default branch.
 
 ```yaml
-profile: magento2            # magento2 | laravel | symfony | wordpress | generic
+profile: magento2            # magento2 | laravel | symfony | wordpress | typescript | go | rust | generic
 ignore: ["node/**", "docs/**"]  # added to the default ignore globs
 rules:                       # extra review criteria, at most 30, 500 characters each
   - Never log customer emails or addresses.
@@ -386,8 +386,9 @@ review. The file holds no secrets.
 ### 5.1 Quick review (automatic)
 
 Every MR pipeline of an allowlisted project runs the bridge. The first
-pipeline of an MR gets a quick review: diff-only for the `generic` profile,
-or the profile's checklist on a checkout of the head SHA. The bot posts one
+pipeline of an MR gets a quick review: diff-only with the `lean-review`
+checklist for the `generic` profile, or the profile's full checklist on a
+checkout of the head SHA. The bot posts one
 `Maestro Review` comment (verdict, summary, findings by severity) and an
 inline thread per finding. The review job always uploads
 `review-report.json` and `review-report.md` (kept one week), even on skip or

@@ -2,8 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- Review profiles `typescript` (`ts-dev-core`), `go` (`go-dev-core`) and `rust` (`rust-dev-core`); each loads its dev-core skill plus `lean-review`.
+- Every review profile loads `lean-review` as a checklist, `generic` included; `generic` stays diff-only.
+
 ### Changed
 
+- `REVIEW_PROFILE` accepts the same eight profiles in CI and in `.maestro-review.yml`, from one list (`REVIEW_PROFILES`).
+- The reviewer persona prefix states that loaded skills are checklists and findings go only through `report_review_findings`, and no longer tells a diff-only review to skip loading its profile.
+- Image builds mount a BuildKit pnpm store cache on the profile install.
 - Runtime moves to DSH `0.3.0-rc.2`: every `@deepseek-ai/dsh-*` package to `0.3.0-rc.2`, `@deepseek-ai/cordis` to `4.2.0` (the peer range becomes `~4.1.0 || ~4.2.0`), `@deepseek-ai/schemastery` to `~3.20.0`. The reviewer-ci profile moves to DSH `0.3.0-rc.2` and `@ddtcorex/maestro-skills` 6.1; its `@ddtcorex/maestro-reviewer` pin to `0.23.0` follows in the pin PR.
 - The reviewer image runs on Node 24 (`node:24-slim`) and fails the build below `24.22.3`, the floor DSH `0.3.0` requires. An image on Node 22 cannot run this release.
 - The reviewer-ci profile serves only the `maestro-govard`, `maestro-magento2`, `maestro-dev-standards` and `maestro-lean` skill areas, so process skills are not offered during a review.

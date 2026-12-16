@@ -43,7 +43,7 @@ COPY profiles/reviewer-ci ./profiles/reviewer-ci
 # releases of our own packages (verified 2026-09-04: it rejected
 # the review package 0.5.1 published hours earlier despite
 # minimumReleaseAgeExclude entries).
-RUN pnpm --dir profiles/reviewer-ci --config.minimumReleaseAge=0 install --frozen-lockfile
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm --dir profiles/reviewer-ci --config.minimumReleaseAge=0 install --frozen-lockfile
 # dsh now resolves from the profile's own node_modules/.bin, not a global install.
 ENV PATH="/app/profiles/reviewer-ci/node_modules/.bin:${PATH}"
 

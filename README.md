@@ -56,9 +56,10 @@ bridge job.
 - **Optional gate and reports.** `REVIEW_GATE=blocking` fails the review job
   while the MR has an open blocking thread; a Code Quality artifact and a
   scheduled periodic report (findings, tokens, tool calls per project).
-- **Quick** runs diff-only (or on a checkout when `REVIEW_PROFILE` names a
-  framework); **deep** runs once per head SHA on the `maestro-review::deep`
-  label, cloning the MR head with a static-only audit.
+- **Quick** runs diff-only for `generic` with the `lean-review` checklist (or
+  on a checkout when `REVIEW_PROFILE` names another profile); **deep** runs
+  once per head SHA on the `maestro-review::deep` label, cloning the MR head
+  with a static-only audit.
 
 Step-by-step GitLab setup, the access each user and token needs, every
 variable with its scope and flags, daily use, and troubleshooting: [`docs/ci-reviewer-setup.md`](docs/ci-reviewer-setup.md).
