@@ -8,10 +8,10 @@ Explain the problem this PR solves and why this approach was chosen.
 
 ## Changes
 
-- [ ] Code updated (`src/` — orchestrator / providers / webhook / client)
-- [ ] Tests added or updated (`tests/` — vitest)
+- [ ] Code updated (`src/host/`: engine, orchestrator, forge, CI trigger or resolve job)
+- [ ] Tests added or updated (`tests/`, vitest)
 - [ ] Documentation updated (`README.md` / `CONTRIBUTING.md` if needed)
-- [ ] `lib/` rebuilt (`pnpm build` + `pnpm run build:client` if client changed)
+- [ ] `lib/` rebuilt (`pnpm build`)
 
 ## Validation
 
@@ -21,12 +21,6 @@ Paste exact commands and outcomes (do not claim verified without evidence):
 pnpm verify
 pnpm test
 pnpm build
-```
-
-Additional checks after client changes:
-
-```bash
-pnpm run build:client
 ```
 
 ## Linked Issues
