@@ -323,7 +323,8 @@ export function createEngineAgents(ctx: Context): EngineAgents {
       let handle: AgentHandle | undefined
       try {
         handle = await ctx.agents.create({
-          sessionId: SessionId(`maestro-reviewer-${payload.mrIid}-${Date.now()}`),
+          // Fan-out parts start together: the part label keeps their ids apart within one millisecond.
+          sessionId: SessionId(`maestro-reviewer-${payload.mrIid}-${chunk?.label ?? 'all'}-${Date.now()}`),
           meta: { cwd: worktreePath ?? tmpdir() },
           agentOptions,
           setup: async (agentCtx) => {
