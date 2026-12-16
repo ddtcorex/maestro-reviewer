@@ -2,21 +2,15 @@
 
 The Maestro merge-request review engine and its GitLab CI flow: reviewer and
 auditor agents, comment and finding posting, review history and signals, the
-`resolve` job, the reviewer Docker image and the CI templates. It needs no DSH
-web host, no settings store and no local checkout.
-
-The DSH host side (GitLab webhook intake, project mappings with local
-worktrees, the Settings section, Telegram digests) is not part of this harness.
-This package is the engine, the `resolve` CLI and the CI flow; the CI label and
-`maestro-reviewer resolve` are the supported triggers.
+`resolve` job, the reviewer Docker image and the CI templates.
 
 ## What it provides
 
 - **Review engine** (`src/host/engine.ts`, Cordis row `maestro-review-engine`,
   service `reviewEngine`): one review run from an explicit configuration
   (GitLab URL, token and bot username, model, agent timeout, profile) and a
-  code access mode: `diff` (the GitLab diff only), `clone` (the source cloned
-  at the head SHA) or `workspace` (a worktree the caller prepares).
+  code access mode: `diff` (the GitLab diff only) or `clone` (the source
+  cloned at the head SHA).
 - **Forge boundary** (`src/host/forge/`): the engine reaches GitLab only through
   `ReviewForge`, implemented in `forge/gitlab/`.
 - **Findings, history and signals**: findings come only through the
@@ -26,11 +20,11 @@ This package is the engine, the `resolve` CLI and the CI flow; the CI label and
   GitLab diff tools) mounted into review runs, and the bundled
   `dsh-native-tools` skill (row `maestro-review-host`).
 
-## CI reviewer (no local checkout)
+## CI reviewer
 
-The same pipeline also runs headless from GitLab CI: a shared reviewer
-project (holds secrets and the image) serves any number of source projects
-through a small bridge job, with no DSH host and no project mapping.
+The pipeline runs headless from GitLab CI: a shared reviewer project (holds
+secrets and the image) serves any number of source projects through a small
+bridge job.
 
 - **Trusted trigger.** The reviewer project forbids pipeline variables, and a
   `resolve` job asks GitLab which MR triggered it, so a source project can
@@ -72,39 +66,13 @@ How to create the bot account, role it and rotate its token:
 [`docs/bot-identity.md`](docs/bot-identity.md).
 Templates live in `templates/`, the image in `docker/`.
 
-## Settings
-
-Reads its configuration through the **shared namespaced settings store**
-(`~/.dsh/dsh-maestro-config/settings.json`) via the flat adapter in
-`src/host/config-store.ts`, over the embedded store copy `src/host/vendor/store.ts`
-(generated from `dsh-maestro-core`, no runtime dependency); machine runtime state stays in a
-package-local sidecar.
-
 ## Install
 
-```sh
-dsh plugin --profile web add @ddtcorex/maestro-reviewer
-```
-
-## Development
-
-```sh
-pnpm install
-pnpm verify        # tsc --noEmit
-pnpm test          # vitest run
-pnpm build         # tsc -> lib/, plus the browser bundle lib/client.js
-```
-
-See AGENTS.md for conventions (host/client split, secrets handling, live-validation rules).
-
-## Use from a DSH profile
-
-```sh
-dsh plugin --profile web add @ddtcorex/maestro-reviewer
-```
-
-The package provides the skill and the `reviewEngine` service. The webhook and
-Settings surfaces are not shipped here and are not part of this harness.
+The reviewer image installs the package through
+`profiles/reviewer-ci/package.json`. The package is a DSH bundle:
+`cordis.patch.yml` mounts the skill provider (row `maestro-review-host`) and
+the `reviewEngine` service (row `maestro-review-engine`), and the reviewer-ci
+profile adds the CI trigger.
 
 ## Development
 
@@ -112,23 +80,18 @@ Settings surfaces are not shipped here and are not part of this harness.
 pnpm install
 pnpm verify        # tsc --noEmit
 pnpm build         # tsc -> lib/
-pnpm test          # vitest run (engine-exports.test.ts reads lib/, so build first)
+pnpm test          # vitest run
 ```
 
-See AGENTS.md for conventions (trust model, forge boundary, secrets handling, live-validation rules).
+See AGENTS.md for conventions (trust model, forge boundary, secrets handling,
+live-validation rules).
 
 ## Release
 
-A release ships **two artifacts that must stay in lockstep**: the npm
-package and the `ddtcorex/maestro-reviewer` Docker image — the image
-installs the npm package from the registry rather than copying source, so
-tagging a release alone is not enough to ship it to CI users. In short:
-bump `package.json` + `CHANGELOG.md` + the three image-tag references →
-tag `vX.Y.Z` (triggers npm publish + GitHub Release) → bump
-`profiles/reviewer-ci/package.json`'s own pin to match → rebuild and push
-the Docker image. Full step-by-step checklist, including the pnpm
-supply-chain age-gate workaround and how to live-test a fix in the image
-before a full release: see **Release checklist** in [`AGENTS.md`](AGENTS.md).
+A release ships two artifacts in lockstep: the npm package and the
+`ddtcorex/maestro-reviewer` Docker image. The checklist in
+[AGENTS.md](AGENTS.md) covers the prep PR, the tag push, the pin PR and the
+CI image publish, plus the local checks required before a tag.
 
 ## License
 

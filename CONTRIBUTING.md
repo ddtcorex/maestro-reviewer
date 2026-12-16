@@ -20,12 +20,14 @@ Thank you for contributing to **maestro-reviewer** (`@ddtcorex/maestro-reviewer`
 4. Open the project in your editor. Key layout:
 
    ```
-   src/               # host + client plugin source
-   src/host/providers/  # GitLab webhook intake and CI trigger
-   presets/           # reviewer/auditor agent presets
-   client/            # browser bundle source
-   cordis.patch.yml   # Cordis rows: maestro-review-webhook / orchestrator / settings-rpc
-   tests/             # vitest suites
+   src/host/            # review engine, orchestrator, forge, CI providers and resolve job
+   src/host/forge/      # ReviewForge boundary and the GitLab implementation
+   presets/             # reviewer and auditor agent presets
+   cordis.patch.yml     # Cordis rows: maestro-review-host (skill provider) and maestro-review-engine
+   profiles/reviewer-ci/ # headless CI profile for the reviewer image
+   docker/              # reviewer image, entrypoint, route and resolve scripts
+   templates/           # GitLab CI templates for the reviewer project and the source bridge
+   tests/               # vitest suites
    ```
 
 ## Workflow
@@ -43,7 +45,7 @@ For small single-file fixes, a focused PR with tests still applies. Describe dur
 Never commit directly to `master`. Start a feature branch per work session:
 
 - `fix/<topic>` — bug fixes
-- `feat/<topic>` — new features (new provider, orchestrator change, client UI)
+- `feat/<topic>`: new features (new provider, orchestrator change)
 - `docs/<topic>` — documentation-only changes
 
 Rebase (not merge) when the base moves: `git fetch origin && git rebase origin/master`.
@@ -75,10 +77,8 @@ Run these before opening a PR (match depth to risk):
 ```bash
 pnpm verify      # typecheck — tsc --noEmit
 pnpm test        # vitest run
-pnpm build       # tsc — ensures lib/ is not stale
+pnpm build       # tsc: ensures lib/ is not stale
 ```
-
-`pnpm run build` also rebuilds the browser bundle (`lib/client.js`), so no separate client build step is needed after client changes.
 
 Do not claim verified/done/clean without having actually run the checks — be ready to paste exact command output in the PR.
 

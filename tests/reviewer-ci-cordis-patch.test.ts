@@ -11,19 +11,16 @@ describe('reviewer-ci rows', () => {
     expect(bundle).toMatch(/- id: maestro-review-engine\n\s+name: '@ddtcorex\/maestro-reviewer\/lib\/engine-row\.js'\n\s+inject: \['agentDefaultModel', 'agents', 'agentPresets', 'sessionTitle'\]/)
   })
 
-  it('the CI trigger runs through the engine, with no host orchestrator, webhook or settings row', () => {
+  it('the CI trigger runs through the engine', () => {
     expect(profile).toMatch(/- id: maestro-review-ci-trigger\n\s+name: '@ddtcorex\/maestro-reviewer\/lib\/providers\/ci-trigger\.js'/)
-    for (const id of ['maestro-review-orchestrator', 'maestro-review-webhook', 'maestro-review-settings-rpc']) {
-      expect(profile).not.toMatch(new RegExp(`- id: ${id}\\b`))
-      expect(bundle).not.toMatch(new RegExp(`- id: ${id}\\b`))
-    }
   })
 
   it('the engine no longer detects CI from the environment', async () => {
     const orchestrator = await import('../src/host/orchestrator.js') as Record<string, unknown>
     expect(orchestrator.shouldCiDeepReview).toBeUndefined()
     expect(orchestrator.shouldCiQuickProfileReview).toBeUndefined()
-    expect(readFileSync('src/host/engine.ts', 'utf-8')).not.toMatch(/process\.env/)
+    const engine = readFileSync('src/host/engine.ts', 'utf-8')
+    expect(engine.match(/process\.env\.\w+/g)).toEqual(['process.env.REVIEW_REPORT_DIR'])
   })
 })
 
@@ -96,12 +93,12 @@ describe('profiles/reviewer-ci/cordis.patch.yml', () => {
  * rows naming `@deepseek-ai/dsh-agent-preset` — `@deepseek-ai/dsh-agent-preset-registry`
  * injects `['loader', 'sessionProjections']`, and no package in the 0.1.7 tree
  * reads `$DSH_HOME/.agent-presets` any more (verified 2026-09-24 by grepping
- * every package's `src/`, and by running the retired provider's
+ * every package's `src/`, and by running the former provider's
  * `discoverPresets()` against a temp home, which was the only thing that found
- * them). The retired plural `@deepseek-ai/dsh-agent-presets` is therefore gone
+ * them). The old plural `@deepseek-ai/dsh-agent-presets` is therefore gone
  * from the profile, and the declarations ship inside the plugin bundle instead:
  * `dsh.bundle.patch` lists the two preset patch files, so every profile that
- * composes the bundle — headless CI and the web app alike — gets the rows
+ * composes the bundle gets the rows
  * without copying a directory anywhere.
  *
  * Get any one of the three out of step and the failure is silent until a real

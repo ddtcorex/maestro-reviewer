@@ -30,25 +30,17 @@ describe('cordis patch mounting', () => {
     expect(rowInject.length).toBeGreaterThan(0)
   })
 
-  it('ships the engine row and none of the DSH host rows', () => {
+  it('ships the engine row', () => {
     expect(patch).toContain('lib/engine-row.js')
-    for (const hostOnly of ['providers/gitlab.js', 'orchestrator.js', 'settings-rpc.js', '- id: connection'])
-      expect(patch, hostOnly).not.toContain(hostOnly)
   })
 
-  it('never declares a web-only service on the mounting row', () => {
-    // apply() reads exactly one service — `skills`, through ctx.get() — so the
-    // mounting row declares that one and nothing else. Declaring the web
-    // `connection` service (as 0.8.0 did) left the row PENDING FOREVER in any
-    // headless profile that has no web layer: boot died with
-    //   "plugin tree failed to load: 1 entry did not activate
-    //    @ddtcorex/maestro-reviewer: pending (waiting for service: connection)"
-    // which is exactly how the published reviewer-ci image failed on a real run
-    // (2026-09-22). The settings RPC that genuinely needs `connection` lives in
-    // its own row (settings-rpc.js), which a headless profile disables.
+  it('declares only the skills service on the mounting row', () => {
+    // apply() reads exactly one service, `skills`, through ctx.get(); the row
+    // declares that one and nothing else, so a headless profile without a web
+    // layer boots it.
     const hostRow = patch.slice(
       patch.indexOf('- id: maestro-review-host'),
-      patch.indexOf('- id: maestro-review-webhook'),
+      patch.indexOf('- id: maestro-review-engine'),
     )
     expect(hostRow, 'the mounting row is missing from the patch').not.toBe('')
     expect(hostRow).toMatch(/inject:\s*\['skills'\]/)

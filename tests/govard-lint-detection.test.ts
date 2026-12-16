@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { detectGovardLint, govardOnPath } from '../src/host/govard-lint-detection.js'
+import { detectGovardLint } from '../src/host/govard-lint-detection.js'
 
 const toolsCtx = (names: string[]) => ({
   get: (n: string) => (n === 'tools' ? { get: (name: string) => (names.includes(name) ? {} : undefined) } : undefined),
@@ -22,25 +22,18 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-describe('govardOnPath', () => {
-  it('finds an executable govard on PATH', () => {
-    expect(govardOnPath(withGovard)).toBe(true)
-  })
-  it('is false when no PATH entry holds govard', () => {
-    expect(govardOnPath(withoutGovard)).toBe(false)
-  })
-  it('is false when PATH is unset', () => {
-    expect(govardOnPath({})).toBe(false)
-  })
-  it('ignores a govard file that is not executable', () => {
-    chmodSync(join(dir, 'govard'), 0o644)
-    expect(govardOnPath(withGovard)).toBe(false)
-  })
-})
-
 describe('detectGovardLint', () => {
   it('is true when the bash tool resolves for the scope and govard is on PATH', () => {
     expect(detectGovardLint(toolsCtx(['bash']), { agent: 'a1' }, withGovard)).toBe(true)
+  })
+
+  it('is false when PATH is unset', () => {
+    expect(detectGovardLint(toolsCtx(['bash']), { agent: 'a1' }, {})).toBe(false)
+  })
+
+  it('ignores a govard file that is not executable', () => {
+    chmodSync(join(dir, 'govard'), 0o644)
+    expect(detectGovardLint(toolsCtx(['bash']), { agent: 'a1' }, withGovard)).toBe(false)
   })
 
   it('is false when the bash tool is absent', () => {

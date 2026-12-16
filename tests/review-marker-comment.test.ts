@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildReviewComment, buildNotStartedComment } from '../src/host/orchestrator.js'
+import { buildReviewComment } from '../src/host/orchestrator.js'
 
 describe('comment marker', () => {
   const base = {
@@ -12,9 +12,5 @@ describe('comment marker', () => {
   })
   it('buildReviewComment omits the marker when absent', () => {
     expect(buildReviewComment(base)).not.toMatch('maestro-review sha=')
-  })
-  it('buildNotStartedComment appends the marker when given', () => {
-    const body = buildNotStartedComment({ gitlabBaseUrl: 'https://h', projectPath: 'p', mrIid: 1, marker: { sha: 'abc123', flow: 'webhook' } })
-    expect(body).toMatch('<!-- maestro-review sha=abc123 flow=webhook status=completed -->')
   })
 })

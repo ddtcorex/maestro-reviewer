@@ -1,3 +1,6 @@
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/host/ci-clone.js', () => ({
@@ -72,21 +75,6 @@ describe('review engine', () => {
     expect(cloneSourceRepo).toHaveBeenCalledWith(expect.objectContaining({ host: 'clone.example.com', headSha: 'abc123', token: 't' }))
   })
 
-  it('workspace: a missing branch falls back to diff and records the fallback summary', async () => {
-    const history = await import('../src/host/review-history.js')
-    const { agents, reviewerPaths } = fakeAgents()
-    const engine = await engineWith(agents)
-    const missing = Object.assign(new Error('no such branch'), { code: 'BRANCH_NOT_FOUND' })
-    const r = await engine.run(payload(), {
-      gitlab, model, agentTimeoutMs: 1000,
-      access: { kind: 'workspace', localRepoPath: '/repo', ensureWorktree: async () => { throw missing }, removeWorktree: async () => {}, auditor: 'runtime' },
-    })
-    expect(r.ok).toBe(true)
-    expect(r.summary).toMatch(/^fallback diff-only: branch feat\/x not found/)
-    expect(reviewerPaths).toEqual([undefined])
-    expect(vi.mocked(history.recordReviewFinish).mock.calls[0][1]).toMatchObject({ status: 'completed', summary: expect.stringMatching(/^fallback diff-only/) })
-  })
-
   it('records one history start and one finish per run, and notifies once with the final status', async () => {
     const history = await import('../src/host/review-history.js')
     const notify = vi.fn()
@@ -126,14 +114,6 @@ describe('review engine', () => {
   })
 })
 
-describe('toModelSelection', () => {
-  it('builds a selection from plain settings values, keeping the reasoning effort only when set', async () => {
-    const { toModelSelection } = await import('../src/host/engine.js')
-    expect(toModelSelection({ provider: 'p', model: 'm' })).toEqual({ provider: 'p', model: 'm' })
-    expect(toModelSelection({ provider: 'p', model: 'm', reasoningEffort: 'high' })).toEqual({ provider: 'p', model: 'm', reasoningEffort: 'high' })
-  })
-})
-
 describe('notify duration', () => {
   it('reports the review duration measured from the signals start, after the history and compare calls', async () => {
     const history = await import('../src/host/review-history.js')
@@ -146,5 +126,48 @@ describe('notify duration', () => {
     expect(status).toBe('completed')
     expect(typeof durationMs).toBe('number')
     expect(durationMs).toBeLessThan(100)
+  })
+})
+
+describe('failed report location', () => {
+  const failingForge = {
+    mrHeadSha: async () => 'abc', mrBaseSha: async () => 'b', compare: async () => undefined,
+    reviewScope: async () => ({ files: [{ path: 'a', bytes: 1 }], skipped: [] }),
+    postNote: async () => { throw new Error('GitLab API error 500') },
+    replyToDiscussion: async () => {}, postFindings: async () => {},
+    signals: () => ({ start: async () => {}, finish: async () => {} }), mountAgentTools: async () => {},
+  }
+
+  it('writes the failed report into REVIEW_REPORT_DIR', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'failed-report-'))
+    process.env.REVIEW_REPORT_DIR = dir
+    process.env.SOURCE_PROJECT_ID = '1'
+    try {
+      const { agents } = fakeAgents()
+      const engine = await engineWith(agents)
+      await engine.run(payload(), { gitlab, access: { kind: 'diff' }, model, agentTimeoutMs: 1000, forge: failingForge as any })
+      const files = await readdir(dir)
+      expect(files).toHaveLength(1)
+      expect(files[0]).toMatch(/^2-\d+\.md$/)
+    } finally {
+      delete process.env.REVIEW_REPORT_DIR
+      delete process.env.SOURCE_PROJECT_ID
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('logs and skips the failed report when REVIEW_REPORT_DIR is unset', async () => {
+    delete process.env.REVIEW_REPORT_DIR
+    process.env.SOURCE_PROJECT_ID = '1'
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { agents } = fakeAgents()
+      const engine = await engineWith(agents)
+      await engine.run(payload(), { gitlab, access: { kind: 'diff' }, model, agentTimeoutMs: 1000, forge: failingForge as any })
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/REVIEW_REPORT_DIR/))
+    } finally {
+      warn.mockRestore()
+      delete process.env.SOURCE_PROJECT_ID
+    }
   })
 })

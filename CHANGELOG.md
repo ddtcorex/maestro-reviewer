@@ -7,6 +7,14 @@
 - Runtime moves to DSH `0.3.0-rc.2`: every `@deepseek-ai/dsh-*` package to `0.3.0-rc.2`, `@deepseek-ai/cordis` to `4.2.0` (the peer range becomes `~4.1.0 || ~4.2.0`), `@deepseek-ai/schemastery` to `~3.20.0`. The reviewer-ci profile moves to DSH `0.3.0-rc.2` and `@ddtcorex/maestro-skills` 6.1; its `@ddtcorex/maestro-reviewer` pin to `0.23.0` follows in the pin PR.
 - The reviewer image runs on Node 24 (`node:24-slim`) and fails the build below `24.22.3`, the floor DSH `0.3.0` requires. An image on Node 22 cannot run this release.
 - The reviewer-ci profile serves only the `maestro-govard`, `maestro-magento2`, `maestro-dev-standards` and `maestro-lean` skill areas, so process skills are not offered during a review.
+- The skip summary for a head SHA with a completed bot review marker is `already reviewed <sha>, skipping`.
+- A failed-post report is written into `REVIEW_REPORT_DIR` and skipped with a log line when the variable is unset, instead of under the home directory.
+
+### Removed
+
+- The `workspace` code access kind and its local checkout, worktree callbacks, environment teardown and runtime auditor branch; `declineUnmappedDeepReview`, `buildNotStartedComment` and the unmapped deep review message.
+- The in-flight review dedupe (`inFlightKeys`, `reviewKeyHash`, `DEDUPED_SUMMARY`) and the `pushSha` request field; CI runs one review per job.
+- Unused exports `toModelSelection`, `listReviews`, `hasCompletedReview`, `pruneHistory`, `isBranchNotFoundError`, and the non-CI `ReviewFlow` value; `removeWorktree`, `writeFailedReport` and `govardOnPath` are module internals. The export-surface test is gone.
 
 ## [0.22.0] - 2026-11-16
 

@@ -14,7 +14,7 @@ describe('buildReviewerScopePrompt', () => {
     const prompt = buildReviewerScopePrompt({ scopeKind: 'discussion', discussionId: 'd1', path: 'a.php', line: 10, profileInstruction: '', lint: LINT })
     expect(prompt).toMatch(/MUST run the govard lint with the bash tool at least once/)
   })
-  it('never calls a retired govard tool', () => {
+  it('never calls a removed govard tool', () => {
     const prompt = buildReviewerScopePrompt({ scopeKind: 'full', mode: 'deep', profileInstruction: '', lint: LINT })
     expect(prompt).not.toMatch(/govard_[a-z_]+/)
   })

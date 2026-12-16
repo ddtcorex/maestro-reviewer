@@ -13,9 +13,9 @@ describe('review-marker', () => {
   it('returns undefined for a malformed marker', () => {
     expect(parseReviewMarker('<!-- maestro-review sha= flow=ci-deep status=completed -->')).toBeUndefined()
   })
-  it('resolves webhook outside CI', () => {
+  it('fails clearly outside CI', () => {
     delete process.env.SOURCE_PROJECT_ID
-    expect(resolveFlow('deep')).toBe('webhook')
+    expect(() => resolveFlow('deep')).toThrow(/SOURCE_PROJECT_ID/)
   })
   it('resolves ci-deep inside CI', () => {
     process.env.SOURCE_PROJECT_ID = '1345'

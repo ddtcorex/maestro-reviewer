@@ -23,9 +23,8 @@ body:
       label: Area
       description: Which part of the project is affected?
       options:
-        - Orchestrator / webhook intake
-        - Review pipeline (GitLab)
-        - Client UI / settings RPC
+        - Review engine / orchestrator
+        - GitLab CI flow (trigger, resolve job, image)
         - Presets / subagents
         - Documentation
         - Other

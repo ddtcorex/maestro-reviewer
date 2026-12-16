@@ -66,8 +66,8 @@ export function createReviewSignals(options: { baseUrl: string; token: string; p
       } catch (err) {
         // Signalling must never break the review, but a swallowed failure
         // here is exactly what leaves a stale "eyes" marker stuck on the MR
-        // forever (blocking the push-gate's 👀-running check for both the
-        // webhook and CI flows) with zero trace of why — log it.
+        // forever (blocking the push-gate's eyes-running check) with zero
+        // trace of why: log it.
         console.error(`review-signals: failed to set the running marker on MR !${mrIid}`, err)
       }
     },

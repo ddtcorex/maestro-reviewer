@@ -13,9 +13,9 @@ body:
     attributes:
       label: Area
       options:
-        - Orchestrator / pipeline
-        - Review pipeline (new forge, GitLab)
-        - Client UI / settings
+        - Review engine / orchestrator
+        - GitLab CI flow (trigger, resolve job, image)
+        - New forge
         - Presets / prompts
         - Documentation / DX
         - Other

@@ -119,11 +119,11 @@ describe.each(['maestro-reviewer', 'maestro-auditor'])('%s delegation rows', (di
 describe.each(PRESET_DIRS)('%s has no govard plugin coupling', (dir) => {
   const yml = read(dir)
 
-  it('names no module of the retired govard plugin', () => {
+  it('names no module of the removed govard plugin', () => {
     expect(yml).not.toMatch(/dsh-maestro-govard/)
   })
 
-  it('tells the model to call none of the retired govard or workspace tools', () => {
+  it('tells the model to call none of the removed govard or workspace tools', () => {
     expect(yml).not.toMatch(/\bgovard_[a-z_]+/)
     expect(yml).not.toMatch(/\bmaestro_(read|write|list)_file\b/)
   })

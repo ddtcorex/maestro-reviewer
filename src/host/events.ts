@@ -16,26 +16,24 @@ export type ReviewScope =
 import type { ReviewSkillProfile } from './skills-tool.js'
 
 export interface ReviewRequest extends MrOpenedPayload {
-  /** `push` arrives only when auto re-review on push is enabled and passes the completed-history gate. */
-  trigger: 'reviewer-assignment' | 'mention' | 'push'
+  /** Why the review was requested: a CI-triggered review is `mention`; `push` marks a re-review after new commits. */
+  trigger: 'mention' | 'push'
   mode: ReviewMode
   scope: ReviewScope
   /**
-   * CI-only override (ci-trigger sets it from REVIEW_PROFILE). The GitLab webhook
-   * producer never sets it — mapped projects resolve their profile from the mapping.
-   * Undefined preserves the legacy diff-only generic review.
+   * Set by the CI trigger from REVIEW_PROFILE. Undefined means the diff-only
+   * generic review.
    */
   reviewProfile?: ReviewSkillProfile
   /**
-   * CI-only: MR head SHA from fetchMrDetail (ci-trigger sets it). Feeds the
-   * comment marker so later CI runs can yield to this review. The GitLab
-   * webhook producer never sets it — webhook comments stay marker-free.
+   * MR head SHA from fetchMrDetail (ci-trigger sets it), stamped into the
+   * comment marker so later CI runs can skip this review.
    */
   headSha?: string
   /**
-   * CI-only: head SHA of the newest completed review, read from GitLab by
-   * ci-trigger. The orchestrator's incremental block prefers it over the
-   * local history store, which is runner-local in CI.
+   * Head SHA of the newest completed review, read from GitLab by ci-trigger.
+   * The orchestrator's incremental block prefers it over the runner-local
+   * history store.
    */
   priorHeadSha?: string
   /** MR base SHA the prior review recorded; with priorHeadSha it allows an interdiff review. */
@@ -44,10 +42,6 @@ export interface ReviewRequest extends MrOpenedPayload {
   pathPrefix?: string
   /** The prior review did not see every file. */
   priorPartial?: boolean
-  /** Short (8-char) head-sha hint for `push` triggers, taken from the webhook
-   * body — feeds the in-flight key so two concurrent pushes stop deduping
-   * each other. Absent when the body carries no sha. */
-  pushSha?: string
 }
 
 export interface ReviewResult {

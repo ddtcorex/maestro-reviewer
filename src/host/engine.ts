@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, readFile as readFileText, realpath, rm, stat, writeFile
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { join, resolve as resolvePath } from 'node:path'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import type { Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import { createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { AgentHandle, ModelSelection } from '@deepseek-ai/dsh-agent'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
@@ -30,7 +30,7 @@ import { REPO_CONFIG_PATH, configChangedInMr } from './repo-config.js'
 import { secretFindings } from './redact.js'
 import { checkDbSchemaWhitelist, detectFrameworkVersions, frameworkContextLine, whitelistFindings } from './composer-context.js'
 import { FEEDBACK_WINDOW, MUTE_THRESHOLD, deterministicToPost, mutedCodes } from './review-feedback.js'
-import { redactWorktree, redactsWorkspace } from './redact-worktree.js'
+import { redactWorktree } from './redact-worktree.js'
 import type { FindingSeverity } from './review-findings-tool.js'
 import type { ReviewRequest, ReviewResult } from './events.js'
 import { lastCompletedReview, recordReviewFinish, recordReviewStart } from './review-history.js'
@@ -43,7 +43,7 @@ import { mergeFindings } from './merge-findings.js'
 import { createStageTimer, sumUsage, usageFromSession, type AgentUsage, type TokenUsage } from './telemetry.js'
 import {
   agentOptionsForModel, assertSafeBranchName, assertTurnSucceededOrSalvage, auditorOutputFromSession, buildAuditorPrompt,
-  buildNothingReviewableComment, buildReviewerScopePrompt, getTurnErrorMessage, isBranchNotFoundError,
+  buildNothingReviewableComment, buildReviewerScopePrompt, getTurnErrorMessage,
   isUnsupportedReasoningError, mountAgentPreset, reviewerSummary, runDiffOnlyReview, runReviewAndAudit,
   whenIdleWithTimeout, withAuditorDegrade,
   type DiffOnlyReviewDeps, type ReviewAndAuditDeps, type ReviewOutcome,
@@ -51,10 +51,9 @@ import {
 
 /**
  * The review engine: one run of a review against an MR, from history and
- * signals through the agents to the posted comment. Callers decide whether a
- * review runs at all and with what configuration (the CI trigger from its
- * environment, the DSH host from user settings and project mappings); the
- * engine never reads either.
+ * signals through the agents to the posted comment. The CI trigger decides
+ * whether a review runs at all and with what configuration; the engine never
+ * reads the environment.
  */
 
 const execFileAsync = promisify(execFile)
@@ -67,31 +66,19 @@ const GIT_TIMEOUT_MS = 60_000
  */
 export const CI_WORKTREE_PATH = '/tmp/maestro-review-worktree'
 
-export type EnsureWorktree = (localRepoPath: string, sourceBranch: string, projectId: number, mrIid: number, keySuffix?: string) => Promise<string>
-
 /** How the engine reaches the code under review. */
 export type CodeAccess =
   /** The GitLab diff only, no checkout. */
   | { kind: 'diff' }
-  /** Clone the source at the head SHA from `host` (CI). */
+  /** Clone the source at the head SHA from `host`. */
   | { kind: 'clone'; host: string }
-  /** A local checkout the caller prepares worktrees from (DSH host). */
-  | {
-      kind: 'workspace'
-      localRepoPath: string
-      ensureWorktree: EnsureWorktree
-      removeWorktree(worktreePath: string): Promise<void>
-      teardownEnvironment?(worktreePath: string): Promise<void>
-      /** `static` degrades to reviewer-only when the auditor fails. */
-      auditor: 'runtime' | 'static'
-    }
 
 export interface EngineGitlab { baseUrl: string; token: string; botUsername: string }
 
 export interface EngineRunOptions {
   gitlab: EngineGitlab
   access: CodeAccess
-  /** Profile of checkout runs (clone default `generic`, workspace default `magento2`); diff runs use the payload's. */
+  /** Profile of checkout runs (clone default `generic`); diff runs use the payload's. */
   reviewProfile?: ReviewSkillProfile
   model: ModelSelection
   agentTimeoutMs: number
@@ -109,23 +96,9 @@ export interface EngineRunOptions {
   ignoreGlobs?: readonly string[]
   /**
    * Final status of a run, with the review duration measured from the MR
-   * signals start. Called once per run, except for a deduped worktree run;
-   * a deduped diff run is recorded and notified as completed.
+   * signals start. Called once per run.
    */
   notify?(status: 'completed' | 'failed', summary?: string, durationMs?: number): void
-}
-
-/**
- * A model selection from plain settings values. Callers outside this package
- * use it instead of branding the reasoning effort with their own dsh-llm copy,
- * whose brand TypeScript treats as a different type.
- */
-export function toModelSelection(raw: { provider: string; model: string; reasoningEffort?: string }): ModelSelection {
-  return {
-    provider: raw.provider,
-    model: raw.model,
-    ...(raw.reasoningEffort === undefined ? {} : { reasoningEffort: ReasoningEffortId(raw.reasoningEffort) }),
-  }
 }
 
 export interface ReviewEngine {
@@ -223,11 +196,11 @@ export interface ReviewChunk { label: string; files: string[] }
 
 export interface EngineAgents {
   reviewer(worktreePath: string | undefined, payload: ReviewRequest, run: AgentRunConfig, reviewProfile?: ReviewSkillProfile, incrementalBlock?: string, chunk?: ReviewChunk): Promise<ReviewOutcome>
-  auditor(worktreePath: string, payload: ReviewRequest, run: AgentRunConfig, opts?: { staticOnly?: boolean }): Promise<string>
+  auditor(worktreePath: string, payload: ReviewRequest, run: AgentRunConfig): Promise<string>
   answer?(payload: ReviewRequest, run: AgentRunConfig, prompt: string): Promise<string>
 }
 
-export async function removeWorktree(worktreePath: string): Promise<void> {
+async function removeWorktree(worktreePath: string): Promise<void> {
   // Best-effort cleanup by design (a failure here must not block or fail the review that
   // already ran) — but a swallowed failure with zero visibility leaves an orphaned worktree
   // in /tmp undetectable, so log it rather than discarding it silently.
@@ -237,17 +210,19 @@ export async function removeWorktree(worktreePath: string): Promise<void> {
     })
 }
 
-export async function writeFailedReport(mrIid: number, body: string): Promise<void> {
-  const dir = join(homedir(), '.dsh', 'maestro', 'failed-reports')
+async function writeFailedReport(mrIid: number, body: string): Promise<void> {
+  const dir = process.env.REVIEW_REPORT_DIR?.trim()
+  if (!dir) {
+    console.warn('[review] failed report not written: REVIEW_REPORT_DIR is not set')
+    return
+  }
   await mkdir(dir, { recursive: true })
   await writeFile(join(dir, `${mrIid}-${Date.now()}.md`), body, 'utf-8')
 }
 
-export const DEDUPED_SUMMARY = 'Duplicate in-flight review deduped — see the active run.'
-
 /** First line + bounded excerpt of a posted report, for the history log.
- *  Word-boundary truncation so Telegram never shows half-cut code (`:src="item…`).
- *  If the report starts with the markdown header, strip it — Telegram already has its own header.
+ *  Word-boundary truncation so the summary never ends with half-cut code (`:src="item…`).
+ *  If the report starts with the markdown header, strip it: the summary has its own header.
  */
 export function summarizeReport(body: string | undefined): string | undefined {
   if (body === undefined) return undefined
@@ -432,21 +407,21 @@ export function createEngineAgents(ctx: Context): EngineAgents {
           return result
         } catch (retryErr) {
           const retryMsg = getTurnErrorMessage(lastHandle) ?? (retryErr instanceof Error ? retryErr.message : String(retryErr))
-          throw new Error(`Review model ${primaryOptions.provider}/${primaryOptions.model} with reasoningEffort "${String(primaryOptions.reasoningEffort)}" is unsupported (${originalMsg}). Retried without reasoningEffort but still failed: ${retryMsg}. Remove reasoningEffort in Settings → Maestro → Review model or choose a reasoning-capable model.`)
+          throw new Error(`Review model ${primaryOptions.provider}/${primaryOptions.model} with reasoningEffort "${String(primaryOptions.reasoningEffort)}" is unsupported (${originalMsg}). Retried without reasoningEffort but still failed: ${retryMsg}. Remove reasoningEffort from the review model configuration or choose a reasoning-capable model.`)
         }
       }
       if (err instanceof Error && err.message.includes('did not successfully load the required')) {
         const effort = String(primaryOptions.reasoningEffort)
         const hint = primaryOptions.reasoningEffort === undefined
           ? `${err.message}. Check that maestro-skills are installed and DSH was restarted after install.`
-          : `${err.message}. Model ${primaryOptions.provider}/${primaryOptions.model} with reasoningEffort "${effort}" may be unsupported — check Settings → Maestro → Review model. Original turn likely failed with UNSUPPORTED_REASONING_EFFORT — see session.jsonl.zstd turn/end.`
+          : `${err.message}. Model ${primaryOptions.provider}/${primaryOptions.model} with reasoningEffort "${effort}" may be unsupported. Check the review model configuration. The original turn likely failed with UNSUPPORTED_REASONING_EFFORT; see session.jsonl.zstd turn/end.`
         throw new Error(hint)
       }
       throw err
     }
   }
 
-  async function auditor(worktreePath: string, payload: ReviewRequest, run: AgentRunConfig, opts?: { staticOnly?: boolean }): Promise<string> {
+  async function auditor(worktreePath: string, payload: ReviewRequest, run: AgentRunConfig): Promise<string> {
     let handle: AgentHandle
     const agentOptions = agentOptionsForModel(run.model)
     try {
@@ -466,7 +441,7 @@ export function createEngineAgents(ctx: Context): EngineAgents {
     }
     ctx.sessionTitle.rename(handle.agent.session, `Maestro Auditor — MR !${payload.mrIid} (${payload.projectPath})`)
     try {
-      const prompt = buildAuditorPrompt({ staticOnly: opts?.staticOnly === true, cliAvailable: detectGovardLint(ctx, handle.agent) })
+      const prompt = buildAuditorPrompt()
       handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: prompt }], source: { kind: REVIEW_SOURCE_KIND } }))
       await whenIdleWithTimeout(handle, run.agentTimeoutMs)
       const output = auditorOutputFromSession(handle.agent.session)
@@ -649,12 +624,6 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
       agentsStarted = true
       const postComment = (body: string) => forge.postNote(body)
       const replyToDiscussion = (discussionId: string, body: string) => forge.replyToDiscussion(discussionId, body)
-      const deduped = async (): Promise<ReviewResult> => {
-        console.error(`maestro-orchestrator: deduped duplicate in-flight review project=${payload.projectPath} mr=!${payload.mrIid} trigger=${payload.trigger}`)
-        await recordReviewFinish(historyId, { status: 'completed', summary: DEDUPED_SUMMARY })
-        await signals?.finish('completed')
-        return { ok: true, summary: DEDUPED_SUMMARY, failures: [], durationMs: Date.now() - t0, ...telemetry() }
-      }
       const completed = async (summary: string | undefined): Promise<ReviewResult> => {
         await recordReviewFinish(historyId, { status: 'completed', summary })
         notify('completed', summary)
@@ -766,99 +735,54 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
         }
         if (access.kind === 'diff') {
           const diffBody = await diffOnly()
-          // A deduped diff run returns '' and is still recorded as completed (unchanged behaviour).
           return await completed(summarizeReport(diffBody))
         }
+        // CI checkout: clone the source at the head SHA and reuse the
+        // worktree machinery; quick stays reviewer-only (runReviewAndAudit's
+        // shouldAudit). No govard/vendor linking (plain fetch + worktree).
+        const profile = opts.reviewProfile ?? 'generic'
+        const cloneDir = join('/tmp', `maestro-ci-src-${payload.projectId}-${payload.mrIid}`)
+        // D3: make the MR merge base reachable from the head in the shallow clone.
+        const baseSha = currentBaseSha
+        timer.mark('fetch')
+        await cloneSourceRepo({ fetcher: fetch, run: defaultRun, host: access.host, projectId: payload.projectId, sourceBranch: payload.sourceBranch, headSha: payload.headSha as string, token: gitlab.token, dir: cloneDir, ...(baseSha ? { baseSha } : {}) })
+        timer.mark('clone')
         let fullBody: string
-        if (access.kind === 'clone') {
-          // CI checkout: clone the source at the head SHA and reuse the
-          // worktree machinery; quick stays reviewer-only (runReviewAndAudit's
-          // shouldAudit). No govard/vendor linking (plain fetch + worktree).
-          const profile = opts.reviewProfile ?? 'generic'
-          const cloneDir = join('/tmp', `maestro-ci-src-${payload.projectId}-${payload.mrIid}`)
-          // D3: make the MR merge base reachable from the head in the shallow clone.
-          const baseSha = currentBaseSha
-          timer.mark('fetch')
-          await cloneSourceRepo({ fetcher: fetch, run: defaultRun, host: access.host, projectId: payload.projectId, sourceBranch: payload.sourceBranch, headSha: payload.headSha as string, token: gitlab.token, dir: cloneDir, ...(baseSha ? { baseSha } : {}) })
-          timer.mark('clone')
-          try {
-            const ciEnsureWorktree = async (repoPath: string, branch: string): Promise<string> => {
-              assertSafeBranchName(branch)
-              const wt = CI_WORKTREE_PATH
-              // No re-fetch: the clone already holds the head, and `fetch --depth` on a
-              // shallow repo would cut back the history the base check just deepened.
-              await defaultRun('git', ['worktree', 'remove', '--force', wt], repoPath).catch(() => {})
-              await defaultRun('git', ['worktree', 'add', '--detach', '--', wt, payload.headSha as string], repoPath)
-              // The agents' file tools read this checkout: redact it before any agent starts.
-              const r = await redactWorktree(wt)
-              if (r.hits > 0) console.log(`[review] redacted ${r.hits} value(s) in ${r.files} file(s) of the checkout`)
-              return wt
-            }
-            fullBody = await runReviewAndAudit(payload, {
-              localRepoPath: cloneDir,
-              ensureWorktree: ciEnsureWorktree,
-              removeWorktree,
-              runReviewer: (worktreePath, p) => review(worktreePath, p, profile),
-              runAuditor: withAuditorDegrade((worktreePath, p) => agents.auditor(worktreePath, p, agentRun, { staticOnly: true })),
-              postComment,
-              replyToDiscussion,
-              writeFailedReport,
-              gitlabBaseUrl: gitlab.baseUrl,
-              reviewProfile: profile,
-              usageTotal,
-              skippedFiles,
-              notices,
-              get muted() { return mutedList },
-              pathLimited: payload.pathPrefix !== undefined,
-              ...(opts.carryFindings !== undefined ? { carryFindings: opts.carryFindings } : {}),
-              baseSha: currentBaseSha,
-            } as unknown as ReviewAndAuditDeps)
-          } finally {
-            await defaultRun('rm', ['-rf', cloneDir]).catch(() => {})
+        try {
+          const ciEnsureWorktree = async (repoPath: string, branch: string): Promise<string> => {
+            assertSafeBranchName(branch)
+            const wt = CI_WORKTREE_PATH
+            // No re-fetch: the clone already holds the head, and `fetch --depth` on a
+            // shallow repo would cut back the history the base check just deepened.
+            await defaultRun('git', ['worktree', 'remove', '--force', wt], repoPath).catch(() => {})
+            await defaultRun('git', ['worktree', 'add', '--detach', '--', wt, payload.headSha as string], repoPath)
+            // The agents' file tools read this checkout: redact it before any agent starts.
+            const r = await redactWorktree(wt)
+            if (r.hits > 0) console.log(`[review] redacted ${r.hits} value(s) in ${r.files} file(s) of the checkout`)
+            return wt
           }
-        } else {
-          const profile = opts.reviewProfile ?? 'magento2'
-          const runAuditor = (worktreePath: string, p: ReviewRequest) => agents.auditor(worktreePath, p, agentRun, access.auditor === 'static' ? { staticOnly: true } : undefined)
-          try {
-            fullBody = await runReviewAndAudit(payload, {
-              localRepoPath: access.localRepoPath,
-              // Redact the checkout the agents read, unless a runtime audit (env up, tests) needs the real files.
-              ensureWorktree: async (repoPath: string, branch: string, pid: number, iid: number, suffix?: string) => {
-                const wt = await access.ensureWorktree(repoPath, branch, pid, iid, suffix)
-                if (redactsWorkspace(payload, access.auditor)) {
-                  // Fail closed, as in CI: no agent reads a worktree that could not be redacted.
-                  const r = await redactWorktree(wt)
-                  if (r.hits > 0) console.log(`[review] redacted ${r.hits} value(s) in ${r.files} file(s) of the worktree`)
-                }
-                return wt
-              },
-              removeWorktree: access.removeWorktree,
-              ...(access.teardownEnvironment !== undefined ? { teardownEnvironment: access.teardownEnvironment } : {}),
-              runReviewer: (worktreePath, p) => review(worktreePath, p, profile),
-              runAuditor: access.auditor === 'static' ? withAuditorDegrade(runAuditor) : runAuditor,
-              postComment,
-              replyToDiscussion,
-              writeFailedReport,
-              gitlabBaseUrl: gitlab.baseUrl,
-              reviewProfile: profile,
-              usageTotal,
-              skippedFiles,
-              notices,
-              get muted() { return mutedList },
-              pathLimited: payload.pathPrefix !== undefined,
-              ...(opts.carryFindings !== undefined ? { carryFindings: opts.carryFindings } : {}),
-              baseSha: currentBaseSha,
-            } as unknown as ReviewAndAuditDeps)
-          } catch (err) {
-            const isBranchNotFound = (err as { code?: string })?.code === 'BRANCH_NOT_FOUND' || isBranchNotFoundError(err)
-            if (!isBranchNotFound) throw err
-            const diffBody = await diffOnly()
-            if (diffBody === '') return await deduped()
-            const branchNote = `fallback diff-only: branch ${payload.sourceBranch} not found on origin — ${summarizeReport(diffBody) ?? ''}`.trim()
-            return await completed(branchNote)
-          }
+          fullBody = await runReviewAndAudit(payload, {
+            localRepoPath: cloneDir,
+            ensureWorktree: ciEnsureWorktree,
+            removeWorktree,
+            runReviewer: (worktreePath, p) => review(worktreePath, p, profile),
+            runAuditor: withAuditorDegrade((worktreePath, p) => agents.auditor(worktreePath, p, agentRun)),
+            postComment,
+            replyToDiscussion,
+            writeFailedReport,
+            gitlabBaseUrl: gitlab.baseUrl,
+            reviewProfile: profile,
+            usageTotal,
+            skippedFiles,
+            notices,
+            get muted() { return mutedList },
+            pathLimited: payload.pathPrefix !== undefined,
+            ...(opts.carryFindings !== undefined ? { carryFindings: opts.carryFindings } : {}),
+            baseSha: currentBaseSha,
+          } as unknown as ReviewAndAuditDeps)
+        } finally {
+          await defaultRun('rm', ['-rf', cloneDir]).catch(() => {})
         }
-        if (fullBody === '') return await deduped()
         return await completed(summarizeReport(fullBody))
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
@@ -868,9 +792,8 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
         return { ok: false, summary: undefined, failures: [message], durationMs: Date.now() - t0, ...telemetry() }
       }
     } catch (err) {
-      // Surface failures as a result instead of an unhandled rejection, so both
-      // the fire-and-forget webhook path and an awaiting CI caller observe the
-      // same outcome.
+      // Surface failures as a result instead of an unhandled rejection, so
+      // callers observe the same outcome.
       const message = err instanceof Error ? err.message : String(err)
       console.error(`maestro-orchestrator: review run failed for MR !${String(payload.mrIid)}:`, err)
       return { ok: false, summary: undefined, failures: [message], durationMs: Date.now() - t0, ...telemetry() }

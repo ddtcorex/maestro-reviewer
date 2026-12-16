@@ -65,7 +65,7 @@ describe('reviewer template: trusted trigger', () => {
   it('says it lives in a separate Maintainer-only config project, and names no variable the flow never reads', () => {
     const yml = reviewerYml()
     for (const s of ['config project', 'Custom CI config path', 'Maintainers only', 'Reporter']) expect(yml).toContain(s)
-    expect(yml).not.toMatch(/TELEGRAM|MAESTRO_GITLAB_TOKEN/)
+    expect(yml).not.toMatch(/MAESTRO_GITLAB_TOKEN/)
   })
 })
 

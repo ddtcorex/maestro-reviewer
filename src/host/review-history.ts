@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { ReviewMode, ReviewRequest } from './events.js'
@@ -21,7 +21,7 @@ export interface ReviewHistoryEntry {
 }
 
 const HISTORY_CAP = 100
-const STALE_RUNNING_MS = 2 * 60 * 60_000 // 2h — host restart can leave running without finish
+const STALE_RUNNING_MS = 2 * 60 * 60_000 // 2h: a process restart can leave running without finish
 
 export function historyPath(dshHome?: string): string {
   const home = dshHome ?? process.env.DSH_HOME ?? join(homedir(), '.dsh')
@@ -54,7 +54,7 @@ function failStaleRunning(entries: ReviewHistoryEntry[]): boolean {
   for (const e of entries) {
     if (e.status === 'running' && now - e.startedAt > STALE_RUNNING_MS) {
       e.status = 'failed'
-      e.error = e.error ?? 'auto-failed: stale running review (host restart or crash)'
+      e.error = e.error ?? 'auto-failed: stale running review (process restart or crash)'
       e.finishedAt = e.finishedAt ?? now
       mutated = true
     }
@@ -87,17 +87,6 @@ export async function recordReviewFinish(
   })
 }
 
-/** Newest-first slice of the log. */
-export async function listReviews(limit = 20, dshHome?: string): Promise<ReviewHistoryEntry[]> {
-  return (await readAll(dshHome)).slice(0, limit)
-}
-
-/** Whether any review of this MR ever completed — gates push re-reviews. */
-export async function hasCompletedReview(projectId: number, mrIid: number, dshHome?: string): Promise<boolean> {
-  return (await readAll(dshHome)).some(entry =>
-    entry.projectId === projectId && entry.mrIid === mrIid && entry.status === 'completed')
-}
-
 /** Newest completed entry for this MR — carries headSha for H6 incrementality. */
 export async function lastCompletedReview(projectId: number, mrIid: number, dshHome?: string): Promise<ReviewHistoryEntry | undefined> {
   return (await readAll(dshHome)).find(entry =>
@@ -105,55 +94,10 @@ export async function lastCompletedReview(projectId: number, mrIid: number, dshH
 }
 
 /**
- * Drop history entries and failed-report files older than `retentionDays`.
- * `0` disables pruning entirely. Maestro records only — DSH session
- * transcripts are never touched. Entries still `running` are always kept:
- * a prune must never delete a review that just started (see D3).
- */
-export async function pruneHistory(retentionDays: number, dshHome?: string): Promise<void> {
-  if (!Number.isFinite(retentionDays) || retentionDays <= 0) return
-  return withHistoryLock(async () => {
-    const all = await readAll(dshHome)
-    failStaleRunning(all)
-    const cutoff = Date.now() - retentionDays * DAY_MS
-    const kept: ReviewHistoryEntry[] = []
-    for (const entry of all) {
-      if (entry.status === 'running') {
-        kept.push(entry)
-        continue
-      }
-      if ((entry.finishedAt ?? entry.startedAt) < cutoff) continue
-      kept.push(entry)
-    }
-    await writeAll(kept, dshHome)
-  }).then(async () => {
-    const home = dshHome ?? process.env.DSH_HOME ?? join(homedir(), '.dsh')
-    const failedDir = join(home, 'maestro', 'failed-reports')
-    const cutoff = Date.now() - retentionDays * DAY_MS
-    let names: string[]
-    try {
-      names = await readdir(failedDir)
-    } catch {
-      return
-    }
-    await Promise.all(names.map(async (name) => {
-      // Failed reports are named `<mrIid>-<epoch-ms>.md`.
-      const match = /^-?\d+-(\d{13,})\.md$/.exec(name)
-      if (match === null) return
-      const stamp = Number(match[1])
-      if (!Number.isFinite(stamp) || stamp >= cutoff) return
-      await rm(join(failedDir, name), { force: true }).catch(() => {})
-    }))
-  })
-}
-
-/**
  * In-process promise-chain mutex serializing the read-modify-write cycles of
- * `recordReviewStart` / `recordReviewFinish` / `pruneHistory`, so a
- * fire-and-forget `void pruneHistory()` can no longer clobber an entry that
- * started concurrently (last-writer-wins on a stale read). Two `dsh web`
- * processes sharing one `DSH_HOME` is unsupported, so a cross-process file
- * lock is deliberately out of scope.
+ * `recordReviewStart` / `recordReviewFinish`, so a concurrent finish can no
+ * longer clobber an entry that started while it read (last-writer-wins on a
+ * stale read).
  */
 let historyMutex: Promise<void> = Promise.resolve()
 function withHistoryLock<T>(work: () => Promise<T>): Promise<T> {
@@ -165,4 +109,3 @@ function withHistoryLock<T>(work: () => Promise<T>): Promise<T> {
   return next
 }
 
-const DAY_MS = 24 * 60 * 60_000

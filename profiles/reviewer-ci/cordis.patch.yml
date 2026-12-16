@@ -1,13 +1,12 @@
-# profiles/reviewer-ci/cordis.patch.yml — CI-only profile: no webhook, no HTTP server.
+# profiles/reviewer-ci/cordis.patch.yml: CI-only profile, no HTTP server.
 #
 # `dsh-base` (see dsh.profile.bundles in package.json) already self-composes its
 # own ~80-row cordis.patch.yml (it ships a dsh.bundle.patch field). So does
 # @ddtcorex/maestro-reviewer itself, with exactly two rows: maestro-review-host
 # (skills) and maestro-review-engine (the reviewEngine service). Neither needs a
-# web server or connection, so this profile overrides none of them; the DSH host
-# rows (webhook, host orchestrator, settings RPC) live in a separate plugin this
-# image never installs. Using `insert:` for a row id a bundle already provides
-# throws "duplicate loader entry id" at boot (verified 2026-09-03).
+# web server or connection, so this profile overrides none of them. Using
+# `insert:` for a row id a bundle already provides throws
+# "duplicate loader entry id" at boot (verified 2026-09-03).
 #
 # The CI trigger calls the engine with its configuration read from the job
 # environment (GITLAB_HOST, REVIEW_GITLAB_TOKEN, REVIEW_BOT_USERNAME,

@@ -2,15 +2,13 @@ import { gitlabAuthHeaders } from './forge/gitlab/gitlab-auth.js'
 import { parseReviewMarker, parseReviewMeta, type ReviewMeta } from './review-marker.js'
 
 /**
- * Coexistence checks (spec §4): the CI flow yields to a completed review of
- * the same head SHA carrying a review marker (i.e. an earlier CI review —
- * webhook reviews post marker-free and stay invisible here) and to an
- * in-flight review (eyes running-marker). Only signals left by the token's
- * own user (`botUserId`) count: anyone else's marker or eyes reaction is
- * ignored, so a developer can neither paste a marker nor react with eyes to
- * suppress a review. Fetch failures and an unknown bot identity fail open
- * toward running — a missing signal must never block a review, only a
- * present one skips it.
+ * MR state checks: a completed review of the same head SHA carrying a review
+ * marker, and a running review (eyes marker). Only signals left by
+ * the token's own user (`botUserId`) count: anyone else's marker or eyes
+ * reaction is ignored, so a developer can neither paste a marker nor react
+ * with eyes to suppress a review. Fetch failures and an unknown bot identity
+ * fail open toward running: a missing signal must never block a review, only
+ * a present one skips it.
  */
 export async function hasCompletedReviewForSha(
   fetcher: typeof fetch, baseUrl: string, token: string, projectId: number, mrIid: number, sha: string,
