@@ -1,30 +1,30 @@
 # Changelog
 
-## [Unreleased]
+## [0.23.0] - 2026-12-16
 
 ### Added
 
-- Review profiles `typescript` (`ts-dev-core`), `go` (`go-dev-core`) and `rust` (`rust-dev-core`); each loads its dev-core skill plus `lean-review`.
-- Every review profile loads `lean-review` as a checklist, `generic` included; `generic` stays diff-only.
+- Review profiles `typescript` (`ts-dev-core`), `go` (`go-dev-core`) and `rust` (`rust-dev-core`); each loads its dev-core skill plus `lean-review`. (#232)
+- Every review profile loads `lean-review` as a checklist, `generic` included; `generic` stays diff-only. (#232)
 
 ### Changed
 
-- `REVIEW_PROFILE` accepts the same eight profiles in CI and in `.maestro-review.yml`, from one list (`REVIEW_PROFILES`).
-- The reviewer persona prefix states that loaded skills are checklists and findings go only through `report_review_findings`, and no longer tells a diff-only review to skip loading its profile.
-- Image builds mount a BuildKit pnpm store cache on the profile install.
-- Runtime moves to DSH `0.3.0-rc.2`: every `@deepseek-ai/dsh-*` package to `0.3.0-rc.2`, `@deepseek-ai/cordis` to `4.2.0` (the peer range becomes `~4.1.0 || ~4.2.0`), `@deepseek-ai/schemastery` to `~3.20.0`. The reviewer-ci profile moves to DSH `0.3.0-rc.2` and `@ddtcorex/maestro-skills` 6.1; its `@ddtcorex/maestro-reviewer` pin to `0.23.0` follows in the pin PR.
-- The reviewer image runs on Node 24 (`node:24-slim`) and fails the build below `24.22.3`, the floor DSH `0.3.0` requires. An image on Node 22 cannot run this release.
-- The entrypoint logs the provider route it chose (`[review] route: ...`: baked default, job-mounted settings, or the route name, catalog provider and model), never the key.
-- `engines.node` is `^24.22.3 || >=26.13.1`, the range DSH `0.3.0` requires, and CI, release and the pin job run on Node 24 instead of 22.
-- The reviewer-ci profile serves only the `maestro-govard`, `maestro-magento2`, `maestro-dev-standards` and `maestro-lean` skill areas, so process skills are not offered during a review.
-- The skip summary for a head SHA with a completed bot review marker is `already reviewed <sha>, skipping`.
-- A failed-post report is written into `REVIEW_REPORT_DIR` and skipped with a log line when the variable is unset, instead of under the home directory.
+- `REVIEW_PROFILE` accepts the same eight profiles in CI and in `.maestro-review.yml`, from one list (`REVIEW_PROFILES`). (#232)
+- The reviewer persona prefix states that loaded skills are checklists and findings go only through `report_review_findings`, and no longer tells a diff-only review to skip loading its profile. (#232)
+- Image builds mount a BuildKit pnpm store cache on the profile install. (#232)
+- Runtime moves to DSH `0.3.0-rc.2`: every `@deepseek-ai/dsh-*` package to `0.3.0-rc.2`, `@deepseek-ai/cordis` to `4.2.0` (the peer range becomes `~4.1.0 || ~4.2.0`), `@deepseek-ai/schemastery` to `~3.20.0`. The reviewer-ci profile moves to DSH `0.3.0-rc.2` and `@ddtcorex/maestro-skills` 6.1; its `@ddtcorex/maestro-reviewer` pin to `0.23.0` follows in the pin PR. (#230)
+- The reviewer image runs on Node 24 (`node:24-slim`) and fails the build below `24.22.3`, the floor DSH `0.3.0` requires. An image on Node 22 cannot run this release. (#230)
+- The entrypoint logs the provider route it chose (`[review] route: ...`: baked default, job-mounted settings, or the route name, catalog provider and model), never the key. (#232)
+- `engines.node` is `^24.22.3 || >=26.13.1`, the range DSH `0.3.0` requires, and CI, release and the pin job run on Node 24 instead of 22. (#232)
+- The reviewer-ci profile serves only the `maestro-govard`, `maestro-magento2`, `maestro-dev-standards` and `maestro-lean` skill areas, so process skills are not offered during a review. (#230)
+- The skip summary for a head SHA with a completed bot review marker is `already reviewed <sha>, skipping`. (#231)
+- A failed-post report is written into `REVIEW_REPORT_DIR` and skipped with a log line when the variable is unset, instead of under the home directory. (#231)
 
 ### Removed
 
-- The `workspace` code access kind and its local checkout, worktree callbacks, environment teardown and runtime auditor branch; `declineUnmappedDeepReview`, `buildNotStartedComment` and the unmapped deep review message.
-- The in-flight review dedupe (`inFlightKeys`, `reviewKeyHash`, `DEDUPED_SUMMARY`) and the `pushSha` request field; CI runs one review per job.
-- Unused exports `toModelSelection`, `listReviews`, `hasCompletedReview`, `pruneHistory`, `isBranchNotFoundError`, and the non-CI `ReviewFlow` value; `removeWorktree`, `writeFailedReport` and `govardOnPath` are module internals. The export-surface test is gone.
+- The `workspace` code access kind and its local checkout, worktree callbacks, environment teardown and runtime auditor branch; `declineUnmappedDeepReview`, `buildNotStartedComment` and the unmapped deep review message. (#231)
+- The in-flight review dedupe (`inFlightKeys`, `reviewKeyHash`, `DEDUPED_SUMMARY`) and the `pushSha` request field; CI runs one review per job. (#231)
+- Unused exports `toModelSelection`, `listReviews`, `hasCompletedReview`, `pruneHistory`, `isBranchNotFoundError`, and the non-CI `ReviewFlow` value; `removeWorktree`, `writeFailedReport` and `govardOnPath` are module internals. The export-surface test is gone. (#231)
 
 ## [0.22.0] - 2026-11-16
 
