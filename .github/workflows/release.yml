@@ -13,6 +13,7 @@ jobs:
   release:
     uses: ddtcorex/maestro-ci/.github/workflows/node-release.yml@e2448b1e7c167c6d969c8d369fef1bc2a8f0271a
     with:
+      node-version: "24"
       pnpm-version: ""
     secrets:
       npm-token: ${{ secrets.NPM_TOKEN }}

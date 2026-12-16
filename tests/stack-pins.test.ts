@@ -6,12 +6,22 @@ const pkg = JSON.parse(readFileSync('package.json', 'utf-8')) as {
   scripts: Record<string, string>
   peerDependencies: Record<string, string>
   devDependencies: Record<string, string>
+  engines: Record<string, string>
 }
 
 describe('stack pins', () => {
   it('the cordis peer admits the line the profile resolves', () => {
     expect(pkg.peerDependencies['@deepseek-ai/cordis']).toBe('~4.1.0 || ~4.2.0')
     expect(pkg.devDependencies['@deepseek-ai/cordis']).toBe('4.2.0')
+  })
+
+  it('engines and every CI workflow run the Node line DSH requires', () => {
+    expect(pkg.engines.node).toBe('^24.22.3 || >=26.13.1')
+    for (const wf of ['ci.yml', 'release.yml', 'release-pin-and-image.yml']) {
+      const text = readFileSync(`.github/workflows/${wf}`, 'utf-8')
+      expect(text, wf).toMatch(/node-version: "24"/)
+      expect(text, wf).not.toMatch(/node-version: "22"/)
+    }
   })
 
   it('docker:build tags the package version', () => {

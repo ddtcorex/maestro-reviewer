@@ -14,6 +14,7 @@
 - Image builds mount a BuildKit pnpm store cache on the profile install.
 - Runtime moves to DSH `0.3.0-rc.2`: every `@deepseek-ai/dsh-*` package to `0.3.0-rc.2`, `@deepseek-ai/cordis` to `4.2.0` (the peer range becomes `~4.1.0 || ~4.2.0`), `@deepseek-ai/schemastery` to `~3.20.0`. The reviewer-ci profile moves to DSH `0.3.0-rc.2` and `@ddtcorex/maestro-skills` 6.1; its `@ddtcorex/maestro-reviewer` pin to `0.23.0` follows in the pin PR.
 - The reviewer image runs on Node 24 (`node:24-slim`) and fails the build below `24.22.3`, the floor DSH `0.3.0` requires. An image on Node 22 cannot run this release.
+- `engines.node` is `^24.22.3 || >=26.13.1`, the range DSH `0.3.0` requires, and CI, release and the pin job run on Node 24 instead of 22.
 - The reviewer-ci profile serves only the `maestro-govard`, `maestro-magento2`, `maestro-dev-standards` and `maestro-lean` skill areas, so process skills are not offered during a review.
 - The skip summary for a head SHA with a completed bot review marker is `already reviewed <sha>, skipping`.
 - A failed-post report is written into `REVIEW_REPORT_DIR` and skipped with a log line when the variable is unset, instead of under the home directory.
