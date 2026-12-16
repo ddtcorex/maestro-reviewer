@@ -57,6 +57,29 @@ describe('postFindingsSequentially with filters', () => {
     expect(r.answered).toBe(1)
   })
 
+  it('rereads the threads before posting, so an answer given during the run drops the reply', async () => {
+    const f = forge()
+    const stale: ThreadState = { discussionId: 'd1', path: 'a.php', line: 20, severity: 'major', lastIsHuman: false }
+    const answered: ThreadState = { ...stale, lastHumanAt: '2026-11-02T12:00:00Z', lastIsHuman: true }
+    const refresh = vi.fn(async () => ({ threads: [answered], versions: [{ headSha: 'h3', createdAt: '2026-11-01T00:00:00Z' }] }))
+    const r = await postFindingsSequentially(f, [{ status: 'reply', discussionId: 'd1', body: 'Still open.' }], {
+      filters: ctx({ threads: [stale], refresh }),
+    })
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(f.posted).toHaveLength(0)
+    expect(r.answered).toBe(1)
+  })
+
+  it('keeps the thread snapshot when the reread fails', async () => {
+    const f = forge()
+    const stale: ThreadState = { discussionId: 'd1', path: 'a.php', line: 20, severity: 'major', lastIsHuman: false }
+    const r = await postFindingsSequentially(f, [{ status: 'reply', discussionId: 'd1', body: 'Still open.', severity: 'blocking' }], {
+      filters: ctx({ threads: [stale], refresh: async () => { throw new Error('gitlab down') } }),
+    })
+    expect(f.posted).toHaveLength(1)
+    expect(r.answered).toBe(0)
+  })
+
   it('compares once per version pair across answered replies', async () => {
     const at = '2026-11-02T12:00:00Z'
     const threads: ThreadState[] = ['d6', 'd7'].map((id) => ({ discussionId: id, path: 'a.php', line: 20, severity: 'major', lastHumanAt: at, lastIsHuman: true }))
@@ -137,6 +160,15 @@ describe('filterOutcome', () => {
     expect(o.notice).not.toContain('assumptions')
     const meta = buildReviewMeta({ headSha: 'abc123', mode: 'quick', models: [], findings: o.findings })
     expect(meta.findings.map((f) => f.severity)).toEqual(['minor', 'major', 'major'])
+  })
+
+  it('leaves replies that report a fix out of the severity counts', async () => {
+    const { filterOutcome } = await import('../src/host/engine.js')
+    const fixed: ReviewFinding = { status: 'reply', discussionId: 'd6', body: 'Fixed at head.', severity: 'minor', resolution: 'fixed' }
+    const open: ReviewFinding = { status: 'reply', discussionId: 'd7', body: 'Still applies.', severity: 'major', resolution: 'open' }
+    const findings = [plain, fixed, open]
+    const r = await postFindingsSequentially(forge(), findings, { filters: ctx() })
+    expect(filterOutcome(r, findings).severityCounts).toEqual({ minor: 1, major: 1 })
   })
 })
 

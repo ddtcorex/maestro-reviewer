@@ -162,6 +162,34 @@ describe('engine evidence check without readable files', () => {
   })
 })
 
+describe('engine thread state at posting time', () => {
+  it('drops a reply to a thread a person answered while the agents ran', async () => {
+    const { createReviewEngine } = await import('../src/host/engine.js')
+    const f = fanForge()
+    const thread = { discussionId: 'd1', path: 'app/code/Acme/Shop/view/t5.phtml', line: 1, severity: 'major', lastIsHuman: false }
+    let reads = 0
+    const forge = {
+      ...f.forge,
+      ownThreads: async () => reads++ === 0 ? [thread] : [{ ...thread, lastIsHuman: true, lastHumanAt: '2026-11-02T12:00:00Z' }],
+      mrVersions: async () => [{ headSha: 'abc1', createdAt: '2026-11-01T00:00:00Z' }],
+    }
+    let first = true
+    const reply = { status: 'reply', discussionId: 'd1', body: 'Still applies.', severity: 'major' }
+    await createReviewEngine({} as any, { reviewer: vi.fn(async (_w: any, _p: any, _run: any, _prof: any, _blk: any, chunk: any) => {
+      const findings = first ? [reply, finding(chunk.files[0])] : [finding(chunk.files[0])]
+      first = false
+      return { summary: '', failures: [], findings, models: ['fast'], deferredPost: true }
+    }), auditor: vi.fn() } as any).run(
+      { projectPath: 'g/p', projectId: 1, mrIid: 2, sourceBranch: 'b', headSha: 'abc1', trigger: 'mention', mode: 'quick', scope: { kind: 'mr' } } as any,
+      { gitlab: { baseUrl: 'https://git.example.com', token: 't', botUsername: 'bot' }, access: { kind: 'diff' }, model: { provider: 'p', model: 'fast' } as any,
+        agentTimeoutMs: 1000, forge: forge as any, fanout: { files: 10, bytes: 1_000_000, concurrency: 2 } },
+    )
+    expect(reads).toBe(2)
+    expect(f.posted.length).toBeGreaterThan(0)
+    expect(f.posted.some((p: any) => p.status === 'reply')).toBe(false)
+  })
+})
+
 describe('engine filter inputs that fail to load', () => {
   it('logs a failed thread or versions read instead of swallowing it', async () => {
     const { createReviewEngine } = await import('../src/host/engine.js')

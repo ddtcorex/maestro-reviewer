@@ -187,7 +187,7 @@ export function filterOutcome(r: Omit<FilterResult, 'post'> & { posted: ReviewFi
   const recorded = findings.map((f) => r.effective.get(f) ?? f)
   const notice = filterNotice(r)
   const any = r.external + r.lowered + r.answered + r.restated > 0
-  return { notice, ...(any ? { filtered: { external: r.external, lowered: r.lowered, answered: r.answered, ...(r.restated > 0 ? { restated: r.restated } : {}) } } : {}), findings: recorded, severityCounts: countFindingSeverities(r.posted) }
+  return { notice, ...(any ? { filtered: { external: r.external, lowered: r.lowered, answered: r.answered, ...(r.restated > 0 ? { restated: r.restated } : {}) } } : {}), findings: recorded, severityCounts: countFindingSeverities(r.posted.filter((f) => f.resolution !== 'fixed')) }
 }
 
 /** The reviewer and auditor agent runs; separate so the run flow can be tested without agents. */
@@ -323,7 +323,8 @@ export function createEngineAgents(ctx: Context): EngineAgents {
       let handle: AgentHandle | undefined
       try {
         handle = await ctx.agents.create({
-          sessionId: SessionId(`maestro-reviewer-${payload.mrIid}-${Date.now()}`),
+          // Fan-out parts start together: the part label keeps their ids apart within one millisecond.
+          sessionId: SessionId(`maestro-reviewer-${payload.mrIid}-${chunk?.label ?? 'all'}-${Date.now()}`),
           meta: { cwd: worktreePath ?? tmpdir() },
           agentOptions,
           setup: async (agentCtx) => {
@@ -618,7 +619,12 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
         ])
         // File reads come from the forge itself: the wrapper above answers "absent" for a forge without them.
         const readFile = rawForge.readFile?.bind(rawForge)
-        agentRun.filters = { mode: payload.mode, threads, ...(versions !== undefined ? { versions } : {}), compare: (from, to) => forge.compare(from, to), headSha: filterHead, ...(readFile !== undefined ? { readFile } : {}) }
+        // Throws on a failed read, so the filters keep the snapshot rather than an empty thread list.
+        const refresh = async () => {
+          const [t, v] = await Promise.all([forge.ownThreads(), forge.mrVersions()])
+          return { threads: t, ...(v !== undefined ? { versions: v } : {}) }
+        }
+        agentRun.filters = { mode: payload.mode, threads, ...(versions !== undefined ? { versions } : {}), compare: (from, to) => forge.compare(from, to), headSha: filterHead, refresh, ...(readFile !== undefined ? { readFile } : {}) }
       }
       timer.mark('fetch')
       agentsStarted = true

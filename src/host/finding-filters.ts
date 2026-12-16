@@ -184,6 +184,8 @@ export interface FilterContext {
   versions?: MrVersion[]
   compare: (from: string, to: string) => Promise<CompareResult | undefined>
   headSha: string
+  /** Rereads threads and versions right before posting: a person may answer while the agent runs. */
+  refresh?: () => Promise<Pick<FilterContext, 'threads' | 'versions'>>
 }
 
 export interface FilterResult {
@@ -225,6 +227,9 @@ export function resolveReplyThread(f: ReviewFinding, threads: ThreadState[] | un
  * reply's severity against its thread.
  */
 export async function applyFilters(findings: ReviewFinding[], ctx: FilterContext): Promise<FilterResult> {
+  // A failed reread keeps the snapshot taken when the review started.
+  const fresh = await ctx.refresh?.().catch(() => undefined)
+  if (fresh !== undefined) ctx = { ...ctx, ...(fresh.threads !== undefined ? { threads: fresh.threads } : {}), ...(fresh.versions !== undefined ? { versions: fresh.versions } : {}) }
   const out: FilterResult = { post: [], external: 0, lowered: 0, answered: 0, restated: 0, effective: new Map(), evidenceSkipped: false }
   // Replies answered on the same version share one compare.
   const compares = new Map<string, Promise<CompareResult | undefined>>()
