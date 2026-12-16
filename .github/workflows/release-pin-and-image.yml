@@ -119,11 +119,37 @@ jobs:
 
       - name: Pin the reviewer in profiles/reviewer-ci
         run: |
-          corepack enable
-          corepack prepare pnpm@11.7.0 --activate
-          # The profile pins an exact version, which a bare `update` keeps
-          # (v0.20.0's first run locked 0.19.4 and was refused): name the tag.
-          cd profiles/reviewer-ci && pnpm --config.minimumReleaseAge=0 update "@ddtcorex/maestro-reviewer@${{ steps.version.outputs.version }}"
+          # Edits only the reviewer's own lock lines. Letting pnpm re-resolve
+          # the profile (update or install) also moved unrelated edges on the
+          # 0.23.0 and 0.23.1 pins, so pnpm never runs here; the image build's
+          # frozen install checks the result. A release whose dependencies
+          # differ from the locked one needs a real resolve: fail and say so.
+          VERSION="${{ steps.version.outputs.version }}"
+          FROM="$(node --input-type=module -e "import {readLockedReviewerVersion} from './scripts/release-bot.mjs'; console.log(readLockedReviewerVersion('profiles/reviewer-ci') ?? '')")"
+          if [ -z "$FROM" ]; then
+            echo "::error::cannot read locked @ddtcorex/maestro-reviewer version from profiles/reviewer-ci/pnpm-lock.yaml"
+            exit 1
+          fi
+          if [ "$FROM" = "$VERSION" ]; then echo "lock already holds $VERSION"; exit 0; fi
+          npm view "@ddtcorex/maestro-reviewer@$FROM" --json > "$RUNNER_TEMP/from.json"
+          npm view "@ddtcorex/maestro-reviewer@$VERSION" --json > "$RUNNER_TEMP/to.json"
+          FROM="$FROM" TO="$VERSION" node --input-type=module -e "
+            import { readFileSync, writeFileSync } from 'node:fs'
+            import { REVIEWER_PACKAGE, dependenciesMatch, pinReviewerLock } from './scripts/release-bot.mjs'
+            const { FROM, TO, RUNNER_TEMP } = process.env
+            const from = JSON.parse(readFileSync(RUNNER_TEMP + '/from.json', 'utf8'))
+            const to = JSON.parse(readFileSync(RUNNER_TEMP + '/to.json', 'utf8'))
+            if (!dependenciesMatch(from, to)) {
+              console.error('::error::' + REVIEWER_PACKAGE + ' ' + TO + ' declares other dependencies than ' + FROM + '; pin it by hand with a full resolve and review the lock diff')
+              process.exit(1)
+            }
+            const lockPath = 'profiles/reviewer-ci/pnpm-lock.yaml'
+            writeFileSync(lockPath, pinReviewerLock(readFileSync(lockPath, 'utf8'), { from: FROM, to: TO, integrity: to.dist.integrity }))
+            const pkgPath = 'profiles/reviewer-ci/package.json'
+            const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+            pkg.dependencies[REVIEWER_PACKAGE] = TO
+            writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\\n')
+          "
 
       - name: Assert pin-only diff and exact locked version
         id: diff
@@ -145,6 +171,8 @@ jobs:
           fi
           DIFF_NAMES="$(git diff --name-only | jq -R -s -c 'split("\n") | map(select(length > 0))')"
           DIFF_NAMES="$DIFF_NAMES" node --input-type=module -e "import {lockfileDiffAllowed} from './scripts/release-bot.mjs'; const names = JSON.parse(process.env.DIFF_NAMES); if (!lockfileDiffAllowed(names)) { console.error('::error::pin diff touches files outside the allowlist: ' + names.join(', ')); process.exit(1) }"
+          git show HEAD:profiles/reviewer-ci/pnpm-lock.yaml > "$RUNNER_TEMP/lock-before.yaml"
+          node --input-type=module -e "import { readFileSync } from 'node:fs'; import { lockDiffOnlyReviewer } from './scripts/release-bot.mjs'; const r = lockDiffOnlyReviewer(readFileSync(process.env.RUNNER_TEMP + '/lock-before.yaml', 'utf8'), readFileSync('profiles/reviewer-ci/pnpm-lock.yaml', 'utf8')); if (!r.ok) { console.error('::error::pin lock moved lines outside the reviewer: ' + r.others.join(' | ')); process.exit(1) }"
           git diff --stat | tee pin-stat.txt
 
       - name: Commit the pin
@@ -184,7 +212,7 @@ jobs:
             echo "## Preset-shape checklist (reviewer: confirm before merging)"
             echo "- [ ] The profile's other \`@deepseek-ai/*\` pins (\`dsh\`, \`dsh-agent-preset-registry\`) still satisfy what \`presets/maestro-{reviewer,auditor}.patch.yml\` require; bump them in this PR if a preset config shape changed."
             echo "- [ ] \`git diff --stat profiles/reviewer-ci/pnpm-lock.yaml\` touches only the \`@ddtcorex/maestro-reviewer\` entries (specifier/resolution/integrity)."
-            echo "- [ ] The pin came from \`pnpm --config.minimumReleaseAge=0 update @ddtcorex/maestro-reviewer\`, not a bare \`install\`."
+            echo "- [ ] The pin edited only the reviewer's lock lines (the workflow's lockDiffOnlyReviewer guard passed); no pnpm resolve ran."
             echo
             echo "## Rig reminder"
             echo "After this merges, the image job builds \`ddtcorex/maestro-reviewer:$VERSION\` + \`:latest\`. Bump \`REVIEWER_IMAGE\` in the reviewer project(s), then live-verify against a real MR (fresh head SHA, not a re-run) before calling the release done."
