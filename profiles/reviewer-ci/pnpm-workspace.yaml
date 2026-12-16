@@ -27,7 +27,3 @@ allowBuilds:
   koffi: true
   node-pty: true
   protobufjs: true
-# One schemastery copy: the reviewer pin still asks ~3.19.0 while DSH 0.3.0
-# ships 3.20.0; the release pin that follows drops the need for this override.
-overrides:
-  '@deepseek-ai/schemastery': 3.20.0
