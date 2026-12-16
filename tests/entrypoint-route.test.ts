@@ -66,6 +66,16 @@ describe('select_route', () => {
     expect(r.config).not.toContain('opencode-go')
   })
 
+  it('logs the route it chose, never the key', () => {
+    expect(route({}).stderr).toContain('[review] route: baked default (no REVIEW_LLM_API_KEY)')
+    const byo = route(triple)
+    expect(byo.stderr).toContain('[review] route: default custom-openai model=default-model')
+    expect(byo.stderr).not.toContain('=k\n')
+    expect(route(projectRoute('secret-key')).stderr).toContain('[review] route: project custom-openai model=project-model')
+    expect(route(projectRoute('secret-key')).stderr).not.toContain('secret-key')
+    expect(route(triple, 'providers: mounted\n').stderr).toContain('[review] route: job-mounted settings file')
+  })
+
   it('the default route behaves like no route', () => {
     expect(route({ ...triple, REVIEW_ROUTE: 'default' }).out).toBe(route(triple).out)
   })
