@@ -4,16 +4,13 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  '@deepseek-ai/schemastery': 3.20.0
-
 importers:
 
   .:
     dependencies:
       '@ddtcorex/maestro-reviewer':
-        specifier: 0.22.0
-        version: 0.22.0(@deepseek-ai/cordis@4.2.0)
+        specifier: 0.23.0
+        version: 0.23.0(@deepseek-ai/cordis@4.2.0)
       '@ddtcorex/maestro-skills':
         specifier: ^6.1.0
         version: 6.1.0(@deepseek-ai/cordis@4.2.0)
@@ -132,11 +129,11 @@ packages:
     resolution: {integrity: sha512-+JezpAGYSxs8/Yd+4fNxF/LkLzqd/YXn6RGpTsU4peX1EhXkUUYJ/A4fgEDh74BRCaznV/1jaN7ovUS+xN/Hbg==}
     engines: {node: '>=6.9.0'}
 
-  '@ddtcorex/maestro-reviewer@0.22.0':
-    resolution: {integrity: sha512-b+GhwRaJWXvCdapS6JFdlFRU0nOc18tnmvqZpmYh9R2WASoSTyZPwrN7G+QxdCIofoPejNaleCYWHZHIVjGQ3g==}
-    engines: {node: ^22.19.0 || >=24.0.0}
+  '@ddtcorex/maestro-reviewer@0.23.0':
+    resolution: {integrity: sha512-UKcAE2ZxzxcIwhQfsmQwQwyA+tt0v9kqQS8b7h9Lww3NnVdDRWHW7Ltzd7KsQWPh9fRND2tnKqRUb6o+xicACg==}
+    engines: {node: ^24.22.3 || >=26.13.1}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.1.0
+      '@deepseek-ai/cordis': ~4.1.0 || ~4.2.0
 
   '@ddtcorex/maestro-skills@6.1.0':
     resolution: {integrity: sha512-P+LJoW/MlZQTfc/I+tO5jl16DWVinS0GMalEOiQX06zHh4xvEVtxtAEhOiTdB+pjcnIfq/2uQfoVKu6BGzs6Rw==}
@@ -2419,7 +2416,7 @@ packages:
       '@deepseek-ai/cordis': ~4.2.0
       '@deepseek-ai/dsh-brand': 0.3.0-rc.2
       '@deepseek-ai/dsh-session': 0.3.0-rc.2
-      '@deepseek-ai/schemastery': 3.20.0
+      '@deepseek-ai/schemastery': ~3.20.0
 
   '@deepseek-ai/dsh-shared-texture@0.3.0-rc.2':
     resolution: {integrity: sha512-52nDqgovalTmVfrCornLDy9SyCvcDD75E95U1X4XYx3zL7bq2I3t3p3GuATzHKUViCfeO69sO1sL/hNrjnIikQ==}
@@ -4891,7 +4888,7 @@ snapshots:
 
   '@babel/runtime@7.29.19': {}
 
-  '@ddtcorex/maestro-reviewer@0.22.0(@deepseek-ai/cordis@4.2.0)':
+  '@ddtcorex/maestro-reviewer@0.23.0(@deepseek-ai/cordis@4.2.0)':
     dependencies:
       '@deepseek-ai/cordis': 4.2.0(@deepseek-ai/cordis-plugin-include@1.2.0)(@deepseek-ai/cordis-plugin-loader@1.2.0)
       '@deepseek-ai/schemastery': 3.20.0
