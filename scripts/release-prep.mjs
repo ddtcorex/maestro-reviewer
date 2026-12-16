@@ -104,8 +104,9 @@ export function checkRigProof(proofPath, headSha) {
   return { ok: true }
 }
 
-// insertChangelog(root, next, date, prRefs) prepends a Keep-a-Changelog
-// `## [next] - date` section carrying prRefs above the newest entry.
+// insertChangelog(root, next, date, prRefs) turns a leading `## [Unreleased]`
+// section into `## [next] - date`, keeping its entries (prRefs only when it is
+// empty); without one it prepends the dated section carrying prRefs.
 export function insertChangelog(root, next, date, prRefs) {
   const path = join(root, 'CHANGELOG.md')
   const content = readFileSync(path, 'utf-8')
@@ -113,9 +114,12 @@ export function insertChangelog(root, next, date, prRefs) {
   if (!content.startsWith(header)) {
     throw new Error('CHANGELOG.md does not start with "# Changelog"')
   }
-  const section = `## [${next}] - ${date}\n\n${prRefs}\n`
-  const rest = content.slice(header.length).replace(/^\n+/, '')
-  writeFileSync(path, `${header}\n\n${section}\n${rest}`)
+  const heading = `## [${next}] - ${date}`
+  let rest = content.slice(header.length).replace(/^\n+/, '')
+  const unreleased = /^## \[Unreleased\]\n+/
+  if (unreleased.test(rest)) rest = rest.replace(unreleased, '')
+  const filled = rest !== '' && !rest.startsWith('## [')
+  writeFileSync(path, filled ? `${header}\n\n${heading}\n\n${rest}` : `${header}\n\n${heading}\n\n${prRefs}\n\n${rest}`)
 }
 
 // syncReferences(root, next) rewrites the previous version (read from the

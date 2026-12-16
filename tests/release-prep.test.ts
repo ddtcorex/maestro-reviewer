@@ -186,6 +186,20 @@ describe('syncReferences', () => {
 })
 
 describe('insertChangelog', () => {
+  it('renames a filled [Unreleased] section to the release, without a placeholder', () => {
+    const root = mkdtempSync(join(tmpdir(), 'release-prep-'))
+    writeFileSync(root + '/CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- A thing. (#230)\n\n## [0.19.4] - 2026-10-22\n')
+    insertChangelog(root, '0.19.5', '2026-10-23', 'Bundles the merged PRs since 0.19.4.')
+    expect(readFileSync(join(root, 'CHANGELOG.md'), 'utf-8')).toBe('# Changelog\n\n## [0.19.5] - 2026-10-23\n\n### Added\n\n- A thing. (#230)\n\n## [0.19.4] - 2026-10-22\n')
+  })
+
+  it('an empty [Unreleased] section takes the pr refs', () => {
+    const root = mkdtempSync(join(tmpdir(), 'release-prep-'))
+    writeFileSync(root + '/CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n## [0.19.4] - 2026-10-22\n')
+    insertChangelog(root, '0.19.5', '2026-10-23', 'Bundles #210.')
+    expect(readFileSync(join(root, 'CHANGELOG.md'), 'utf-8')).toBe('# Changelog\n\n## [0.19.5] - 2026-10-23\n\nBundles #210.\n\n## [0.19.4] - 2026-10-22\n')
+  })
+
   it('inserts a new Keep-a-Changelog section at the top', () => {
     const root = mkdtempSync(join(tmpdir(), 'release-prep-'))
     writeFileSync(root + '/CHANGELOG.md', '# Changelog\n\n## [0.19.4] - 2026-10-22\n')
