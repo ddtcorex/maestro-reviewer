@@ -2,7 +2,7 @@ import { parse } from 'yaml'
 import { DEFAULT_FANOUT, type FanoutSettings } from './chunking.js'
 import { resolveIgnoreGlobs } from './diff-filter.js'
 import type { FindingSeverity } from './review-findings-tool.js'
-import type { ReviewSkillProfile } from './skills-tool.js'
+import { REVIEW_PROFILES, type ReviewSkillProfile } from './skills-tool.js'
 
 /**
  * Per-project review settings from `.maestro-review.yml` (spec section 7,
@@ -25,7 +25,6 @@ export interface RepoReviewConfig {
   fanout?: { files?: number; bytes?: number }
 }
 
-const PROFILES: readonly string[] = ['magento2', 'laravel', 'symfony', 'wordpress', 'generic']
 const SEVERITIES: readonly string[] = ['blocking', 'major', 'minor', 'nit']
 const KEYS = ['profile', 'ignore', 'rules', 'minSeverity', 'language', 'fanout']
 const BCP47 = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
@@ -51,7 +50,7 @@ export function parseRepoConfig(text: string): { config: RepoReviewConfig; warni
     if (key === 'gate') problems.push('"gate" is not a file setting (the merge gate is set on the reviewer project)')
     else if (!KEYS.includes(key)) problems.push(`unknown key "${key}"`)
   }
-  if (o.profile !== undefined && !PROFILES.includes(o.profile as string)) problems.push(`profile must be one of ${PROFILES.join(', ')}`)
+  if (o.profile !== undefined && !(REVIEW_PROFILES as readonly string[]).includes(o.profile as string)) problems.push(`profile must be one of ${REVIEW_PROFILES.join(', ')}`)
   if (o.ignore !== undefined && !isStrings(o.ignore)) problems.push('ignore must be a list of globs')
   if (o.rules !== undefined && (!isStrings(o.rules) || o.rules.length > MAX_RULES || o.rules.some((r) => r.length > MAX_RULE_CHARS))) problems.push(`rules must be a list of at most ${MAX_RULES} texts of at most ${MAX_RULE_CHARS} characters`)
   if (o.minSeverity !== undefined && !SEVERITIES.includes(o.minSeverity as string)) problems.push(`minSeverity must be one of ${SEVERITIES.join(', ')}`)

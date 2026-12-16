@@ -9,7 +9,7 @@
     "url": "git+https://github.com/ddtcorex/maestro-reviewer.git"
   },
   "engines": {
-    "node": "^22.19.0 || >=24.0.0"
+    "node": "^24.22.3 || >=26.13.1"
   },
   "type": "module",
   "main": "./lib/index.js",

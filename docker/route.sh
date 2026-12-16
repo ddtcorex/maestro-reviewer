@@ -28,7 +28,7 @@ select_route() {
     echo "[review] this project requires its own provider key and has none; not reviewing"
     return 3
   fi
-  grep -q __CI_MANAGED__ "$settings" 2>/dev/null || return 0
+  grep -q __CI_MANAGED__ "$settings" 2>/dev/null || { echo "[review] route: job-mounted settings file" >&2; return 0; }
   case "${REVIEW_ROUTE:-}" in
     ''|default) ;;
     project)
@@ -53,7 +53,7 @@ select_route() {
       return 1
       ;;
   esac
-  [ -n "${REVIEW_LLM_API_KEY:-}" ] || return 0
+  [ -n "${REVIEW_LLM_API_KEY:-}" ] || { echo "[review] route: baked default (no REVIEW_LLM_API_KEY)" >&2; return 0; }
   [ -n "${REVIEW_LLM_BASE_URL:-}" ] || { route_fail "REVIEW_LLM_BASE_URL is required when REVIEW_LLM_API_KEY is set"; return 1; }
   [ -n "${REVIEW_LLM_MODEL:-}" ] || { route_fail "REVIEW_LLM_MODEL is required when REVIEW_LLM_API_KEY is set"; return 1; }
   REVIEW_LLM_API="${REVIEW_LLM_API:-openai-completions}"
@@ -84,5 +84,6 @@ select_route() {
       -e "s#__REVIEW_LLM_MODEL__#${REVIEW_LLM_MODEL}#g" \
       -e "s#__REVIEW_LLM_SESSION_ID__#${REVIEW_LLM_SESSION_ID}#g" \
       -e "s#__REVIEW_LLM_CATALOG_PROVIDER__#${REVIEW_LLM_CATALOG_PROVIDER}#g" \
-      "$generic" > "$settings.tmp" && mv "$settings.tmp" "$settings"
+      "$generic" > "$settings.tmp" && mv "$settings.tmp" "$settings" || return 1
+  echo "[review] route: ${REVIEW_ROUTE:-default} ${REVIEW_LLM_CATALOG_PROVIDER} model=${REVIEW_LLM_MODEL}" >&2
 }

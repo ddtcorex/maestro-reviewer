@@ -1,5 +1,7 @@
 import { DEFAULT_IGNORE_GLOBS } from '../src/host/diff-filter.js'
 import { describe, it, expect, vi } from 'vitest'
+import { parseRepoConfig } from '../src/host/repo-config.js'
+import { REVIEW_PROFILES } from '../src/host/skills-tool.js'
 import { ciAccess, ciModel, parseCiEnvConfig, fetchMrSourceBranch, runCiTrigger } from '../src/host/providers/ci-trigger.js'
 
 describe('parseCiEnvConfig', () => {
@@ -61,6 +63,15 @@ describe('parseCiEnvConfig', () => {
       GITLAB_HOST: 'h', REVIEW_GITLAB_TOKEN: 't', SOURCE_PROJECT_ID: '1', MR_IID: '2',
       REVIEW_PROFILE: 'drupal',
     })).toThrow(/unsupported REVIEW_PROFILE/)
+  })
+
+  it('REVIEW_PROFILE=go is accepted by the CI config and by .maestro-review.yml', () => {
+    const base = { GITLAB_HOST: 'h', REVIEW_GITLAB_TOKEN: 't', SOURCE_PROJECT_ID: '1', MR_IID: '2' }
+    for (const profile of REVIEW_PROFILES) {
+      expect(parseCiEnvConfig({ ...base, REVIEW_PROFILE: profile }).reviewProfile, profile).toBe(profile)
+      expect(parseRepoConfig(`profile: ${profile}`), profile).toEqual({ config: { profile }, warnings: [] })
+    }
+    expect(parseCiEnvConfig({ ...base, REVIEW_PROFILE: 'go' }).reviewProfile).toBe('go')
   })
 })
 

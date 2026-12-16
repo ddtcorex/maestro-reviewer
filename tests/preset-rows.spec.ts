@@ -66,14 +66,9 @@ describe.each(PRESET_DIRS)('%s persona row', (dir) => {
 
 // Root-caused 2026-09-14: a real MR review crashed calling
 // maestro_load_review_profile with a guessed profile on a diff-only CI run
-// that has no REVIEW_PROFILE configured — the static persona prefix (cached,
-// sent on every turn) unconditionally told the model to call this tool
-// "before inspecting code", while the per-request scope prompt separately
-// told it "this is a diff-only review with no local checkout or Magento
-// environment", giving the model two conflicting instructions with no
-// guidance on which wins. skills-tool.ts's loadedReviewProfile() now
-// tolerates the resulting Cordis DI gap, but the reviewer prefix should
-// still not tell the model to do something the request may not want.
+// that has no REVIEW_PROFILE configured. A review loads a profile only when
+// the request names one; generic now loads lean-review too, so no diff-only
+// review is exempt from loading its profile.
 describe('maestro-reviewer persona row scopes the profile-loading step', () => {
   const block = rowBlock(read('maestro-reviewer'), 'persona')
 
@@ -81,8 +76,14 @@ describe('maestro-reviewer persona row scopes the profile-loading step', () => {
     expect(block).toMatch(/if the review request names a (review )?profile/i)
   })
 
-  it('tells the model to skip profile loading for a diff-only review', () => {
-    expect(block).toMatch(/diff-only review.*skip/is)
+  it('does not exempt a diff-only review from loading its profile', () => {
+    expect(block).not.toMatch(/diff-only review.*skip/is)
+  })
+
+  it('treats loaded skills as checklists and routes findings only through report_review_findings', () => {
+    expect(block).toMatch(/loaded skills are checklists/i)
+    expect(block).toMatch(/findings only through report_review_findings/i)
+    expect(block).toMatch(/never write a skill's own output format/i)
   })
 })
 
