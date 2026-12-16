@@ -9,6 +9,7 @@ import {
   checkLockDiffTouchesOnlySkills,
   checkRigProof,
   insertChangelog,
+  libDigest,
   parseVersion,
   readLockedSkillsVersion,
   syncReferences,
@@ -88,6 +89,48 @@ describe('checkRigProof', () => {
     )
     expect(r.ok).toBe(false)
     expect(r.ok === false && (r as { reason: string }).reason).toMatch(/tier 2 FAIL/)
+  })
+  it('accepts the lib digest anchor', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rig-proof-'))
+    const proof = join(dir, 'proof.txt')
+    const digest = 'a'.repeat(64)
+    writeFileSync(proof, `lib sha256 ${digest}\ntier 1 PASS\ntier 2 PASS\n`)
+    expect(checkRigProof(proof, 'deadbeef1234', digest)).toEqual({ ok: true })
+  })
+  it('rejects a digest that does not match', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rig-proof-'))
+    const proof = join(dir, 'proof.txt')
+    const expected = 'a'.repeat(64)
+    const found = 'b'.repeat(64)
+    writeFileSync(proof, `lib sha256 ${found}\ntier 1 PASS\ntier 2 PASS\n`)
+    const r = checkRigProof(proof, 'deadbeef1234', expected)
+    expect(r.ok).toBe(false)
+    const reason = r.ok === false ? (r as { reason: string }).reason : ''
+    expect(reason).toContain(expected)
+    expect(reason).toContain(found)
+  })
+  it('reports neither anchor when the proof names neither', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rig-proof-'))
+    const proof = join(dir, 'proof.txt')
+    const digest = 'a'.repeat(64)
+    writeFileSync(proof, 'tier 1 PASS\ntier 2 PASS\n')
+    const r = checkRigProof(proof, 'deadbeef1234', digest)
+    expect(r).toEqual({ ok: false, reason: `rig proof names neither HEAD deadbeef1234 nor lib sha256 ${digest}` })
+  })
+})
+
+describe('libDigest', () => {
+  it('libDigest matches the shell form', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lib-digest-'))
+    mkdirSync(join(dir, 'nested'))
+    writeFileSync(join(dir, 'index.js'), 'a')
+    writeFileSync(join(dir, 'nested', 'b.js'), 'b')
+    const shell = execFileSync(
+      'sh',
+      ['-c', 'find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum'],
+      { cwd: dir, encoding: 'utf8' },
+    ).split(' ')[0]
+    expect(libDigest(dir)).toBe(shell)
   })
 })
 
@@ -329,7 +372,9 @@ describe('CLI gate failures', () => {
 
   it('names the git gate when git is unavailable', () => {
     const emptyPath = mkdtempSync(join(tmpdir(), 'release-prep-empty-path-'))
-    const r = runCli(['9.9.9', '--rig-proof', '/tmp/x'], { PATH: emptyPath })
+    const current = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf-8')).version
+    const next = current === '9.9.9' ? '9.9.8' : '9.9.9'
+    const r = runCli([next, '--rig-proof', '/tmp/x'], { PATH: emptyPath })
     expect(r.status).toBe(1)
     expect(r.stderr).toMatch(/gate failed \[git\]/)
   })
