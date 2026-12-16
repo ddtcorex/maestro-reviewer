@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { REPO_CONFIG_PATH, configChangedInMr, effectiveConfig, parseRepoConfig } from '../src/host/repo-config.js'
 import { DEFAULT_IGNORE_GLOBS } from '../src/host/diff-filter.js'
 import { DEFAULT_FANOUT } from '../src/host/chunking.js'
+import { REVIEW_PROFILES } from '../src/host/skills-tool.js'
 import { reviewerPromptParts } from '../src/host/orchestrator.js'
 
 vi.mock('../src/host/review-history.js', async (importOriginal) => {
@@ -24,6 +25,12 @@ describe('parseRepoConfig', () => {
       const { config, warnings } = parseRepoConfig(text)
       expect(config, text).toEqual({})
       expect(warnings, text).toHaveLength(1)
+    }
+  })
+
+  it('accepts every profile in REVIEW_PROFILES', () => {
+    for (const profile of REVIEW_PROFILES) {
+      expect(parseRepoConfig(`profile: ${profile}`).warnings, profile).toEqual([])
     }
   })
 

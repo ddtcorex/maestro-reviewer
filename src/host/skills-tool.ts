@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-agent'
 export const name = 'maestro-skills-tool'
 export const inject = ['skills', 'tools']
 
-export type ReviewSkillProfile = 'magento2' | 'laravel' | 'symfony' | 'wordpress' | 'generic'
+export type ReviewSkillProfile = 'magento2' | 'laravel' | 'symfony' | 'wordpress' | 'generic' | 'typescript' | 'go' | 'rust'
 
 /**
  * Exact skill names rather than a fuzzy search: a review must not silently
@@ -24,27 +24,48 @@ export const REVIEW_PROFILE_SKILLS: Record<ReviewSkillProfile, readonly string[]
     'magento2-linter',
     'magento2-security-scan',
     'magento2-performance-audit',
+    'lean-review',
   ],
   laravel: [
     'govard-toolbox',
     'govard-laravel',
     'php-dev-core',
+    'lean-review',
   ],
   symfony: [
     'govard-toolbox',
     'govard-symfony',
     'php-dev-core',
+    'lean-review',
   ],
   wordpress: [
     'govard-toolbox',
     'govard-wordpress',
     'php-dev-core',
+    'lean-review',
   ],
-  /** Diff review against general best practices; no project skill set required. */
-  generic: [],
+  /** Diff review against general best practices plus the lean-review checklist. */
+  generic: [
+    'lean-review',
+  ],
+  typescript: [
+    'ts-dev-core',
+    'lean-review',
+  ],
+  go: [
+    'go-dev-core',
+    'lean-review',
+  ],
+  rust: [
+    'rust-dev-core',
+    'lean-review',
+  ],
 }
 
-export const MAESTRO_SKILLS_INSTALL_COMMAND = 'curl -fsSL https://raw.githubusercontent.com/ddtcorex/maestro-skills/master/install.sh | bash -s -- --scope personal --target dsh --skills govard-toolbox,govard-magento,govard-laravel,govard-symfony,govard-wordpress,php-dev-core,magento2-dev-core,magento2-frontend-dev,magento2-hyva-dev,magento2-code-review,magento2-linter,magento2-security-scan,magento2-performance-audit -y'
+/** The one profile list shared by the loader, the CI env config and `.maestro-review.yml`. */
+export const REVIEW_PROFILES = Object.keys(REVIEW_PROFILE_SKILLS) as ReviewSkillProfile[]
+
+export const MAESTRO_SKILLS_INSTALL_COMMAND = 'curl -fsSL https://raw.githubusercontent.com/ddtcorex/maestro-skills/master/install.sh | bash -s -- --scope personal --target dsh --skills govard-toolbox,govard-magento,govard-laravel,govard-symfony,govard-wordpress,php-dev-core,magento2-dev-core,magento2-frontend-dev,magento2-hyva-dev,magento2-code-review,magento2-linter,magento2-security-scan,magento2-performance-audit,ts-dev-core,go-dev-core,rust-dev-core,lean-review -y'
 
 // Keyed by the reviewer's Agent object itself, not a Cordis context: `ctx.agent`
 // is not an actual injectable Cordis service anywhere in this composition (it
@@ -94,7 +115,7 @@ export function apply(ctx: Context): void {
     name: 'maestro_load_review_profile',
     description: 'Load the complete, exact skill set required for a configured review profile. Fails if any required skill is unavailable.',
     parameters: {
-      profile: { type: 'string', required: true, description: 'Review profile configured for the project. Supported: "magento2" (full Magento skill set), "laravel" (Govard Laravel + PHP), "symfony" (Govard Symfony + PHP), "wordpress" (Govard WordPress + PHP), "generic" (no skills required).' },
+      profile: { type: 'string', required: true, description: 'Review profile configured for the project. Supported: "magento2" (full Magento skill set), "laravel" (Govard Laravel + PHP), "symfony" (Govard Symfony + PHP), "wordpress" (Govard WordPress + PHP), "generic" (lean-review), "typescript" (TypeScript/Node + lean-review), "go" (Go + lean-review), "rust" (Rust + lean-review).' },
     },
     output: {
       schema: {

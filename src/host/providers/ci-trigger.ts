@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { ReviewRequest, ReviewResult } from '../events.js'
 import { lastCompletedReview } from '../review-history.js'
 import { DEFAULT_BOT_USERNAME } from '../reviewer-note.js'
-import type { ReviewSkillProfile } from '../skills-tool.js'
+import { REVIEW_PROFILES, type ReviewSkillProfile } from '../skills-tool.js'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type { CodeAccess, EngineRunOptions } from '../engine.js'
@@ -26,8 +26,6 @@ export const name = 'maestro-review-ci-trigger'
 export const inject = ['reviewEngine', 'agentDefaultModel'] as const
 
 const CI_AGENT_TIMEOUT_MS = 1_200_000
-
-const REVIEW_PROFILES = ['magento2', 'laravel', 'symfony', 'wordpress', 'generic'] as const
 
 export interface CiEnvConfig {
   gitlabBaseUrl: string
@@ -72,7 +70,7 @@ export const CiEnvConfig: z<CiEnvConfig> = z.object({
   mrIid: z.number().required(),
   mode: z.union([z.const('quick'), z.const('deep')]).default('quick'),
   dryRun: z.boolean().default(false),
-  reviewProfile: z.union([z.const('magento2'), z.const('laravel'), z.const('symfony'), z.const('wordpress'), z.const('generic')]),
+  reviewProfile: z.union(REVIEW_PROFILES.map((profile) => z.const(profile))),
   rereviewOnPush: z.boolean().default(false),
   deepRequested: z.boolean().default(false),
   ignoreGlobs: z.array(z.string()).required(),
