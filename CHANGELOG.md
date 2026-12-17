@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.23.3] - 2026-12-17
+
+### Changed
+
+- The reviewer-ci profile moves to `@ddtcorex/maestro-skills` 6.2.0, which adds the design skill library; its dependencies and peers are unchanged.
+
+### Fixed
+
+- release-prep raises the skills pin by editing its own lock lines instead of `pnpm update`, which re-resolved unrelated packages. (#244)
+- release-prep requires the rig proof's lock and docker digests to match the release tree, so a skills raise after the rig ran fails the gate; `--raise-skills` does the raise alone first. (#245)
+
 ## [0.23.2] - 2026-12-17
 
 ### Fixed
