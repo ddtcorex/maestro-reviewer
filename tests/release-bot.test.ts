@@ -149,6 +149,26 @@ describe('lockDiffOnlyReviewer', () => {
   })
 })
 
+describe('pinning another package of the profile', () => {
+  const SKILLS = '@ddtcorex/maestro-skills'
+  const SKILLS_FROM = /'@ddtcorex\/maestro-skills@(\d+\.\d+\.\d+)':/.exec(LOCK)![1]
+
+  it('moves only that package, keeping its caret specifier', () => {
+    const after = pinReviewerLock(LOCK, { name: SKILLS, from: SKILLS_FROM, to: '9.8.7', integrity: INTEGRITY })
+    const a = LOCK.split('\n')
+    const changed = after.split('\n').filter((line, i) => line !== a[i])
+    expect(changed).toEqual([
+      '        specifier: ^9.8.7',
+      expect.stringMatching(/^ {8}version: 9\.8\.7\(/),
+      "  '@ddtcorex/maestro-skills@9.8.7':",
+      `    resolution: {integrity: ${INTEGRITY}}`,
+      expect.stringMatching(/^ {2}'@ddtcorex\/maestro-skills@9\.8\.7\(.*\)':$/),
+    ])
+    expect(lockDiffOnlyReviewer(LOCK, after, SKILLS)).toEqual({ ok: true, others: [] })
+    expect(lockDiffOnlyReviewer(LOCK, after).ok).toBe(false)
+  })
+})
+
 describe('dependenciesMatch', () => {
   it('ignores key order', () => {
     expect(dependenciesMatch({ dependencies: { a: '1', b: '2' } }, { dependencies: { b: '2', a: '1' } })).toBe(true)
