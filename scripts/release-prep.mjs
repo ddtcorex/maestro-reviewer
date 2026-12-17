@@ -2,12 +2,14 @@
 //
 // Usage: node scripts/release-prep.mjs X.Y.Z --rig-proof <path>
 //   [--pr-refs <text>] [--date YYYY-MM-DD] [--skip-skills-update]
+//        node scripts/release-prep.mjs --raise-skills   (skills pin only, no gates)
 //
 // Gates (any failure exits non-zero and names the failing gate):
 //   version      exact X.Y.Z, no prerelease
 //   clean-tree   `git status --porcelain` is empty
 //   branch       current branch is chore/release-X.Y.Z
-//   rig-proof    proof file holds the full HEAD SHA or the release build lib digest, plus tier 1 + tier 2 PASS
+//   rig-proof    proof file holds the full HEAD SHA or the release build lib digest, plus tier 1 + tier 2 PASS,
+//                and its lock and docker digests match the release tree after the skills raise
 //   skills-diff  the skills pin is a text edit of its own lock lines (same
 //                dependencies as the locked version), never a pnpm resolve
 //   checks       `pnpm verify && pnpm build && pnpm test` is green
@@ -140,6 +142,22 @@ export function checkRigProof(proofPath, headSha, libSha256) {
     .map((n) => `tier ${n} PASS`)
   if (missing.length > 0) {
     return { ok: false, reason: `rig proof missing PASS marker(s): ${missing.join(', ')}` }
+  }
+  return { ok: true }
+}
+
+// checkImageInputs(proofContent, { lockSha256, dockerSha256 }) requires the
+// proof's `lock sha256` and `docker sha256` lines (written by `rig proof`) to
+// match the release tree: a lib-anchored proof says nothing about the profile
+// lock, so a skills raise after the rig ran would otherwise ship untested.
+export function checkImageInputs(proofContent, { lockSha256, dockerSha256 }) {
+  const lines = proofContent.split('\n').map((line) => line.trim())
+  for (const [name, want] of [['lock', lockSha256], ['docker', dockerSha256]]) {
+    const found = lines.find((line) => line.startsWith(`${name} sha256 `))
+    if (found === undefined) return { ok: false, reason: `rig proof names no ${name} sha256; regenerate it with rig proof` }
+    if (found !== `${name} sha256 ${want}`) {
+      return { ok: false, reason: `rig proof ${found} does not match the release tree's ${name} sha256 ${want}; rerun the rig on this tree` }
+    }
   }
   return { ok: true }
 }
@@ -279,7 +297,7 @@ function fail(gate, reason) {
 }
 
 function parseArgs(argv) {
-  const out = { version: undefined, rigProof: undefined, prRefs: undefined, date: undefined, skipSkillsUpdate: false }
+  const out = { version: undefined, rigProof: undefined, prRefs: undefined, date: undefined, skipSkillsUpdate: false, raiseSkills: false }
   const rest = [...argv]
   if (rest.length > 0 && !rest[0].startsWith('--')) out.version = rest.shift()
   while (rest.length > 0) {
@@ -288,14 +306,54 @@ function parseArgs(argv) {
     else if (flag === '--pr-refs') out.prRefs = rest.shift()
     else if (flag === '--date') out.date = rest.shift()
     else if (flag === '--skip-skills-update') out.skipSkillsUpdate = true
+    else if (flag === '--raise-skills') out.raiseSkills = true
     else fail('args', `unknown flag: ${flag}`)
   }
   return out
 }
 
+// Skills pin: raise the specifier to the latest published version and move
+// its lock lines by text (pinSkillsLock). Skipped when the lock already holds
+// the latest version. Also runs alone (--raise-skills) so the raise can be
+// committed and rig-verified before the release prep.
+function raiseSkills(root) {
+  const profileDir = join(root, 'profiles', 'reviewer-ci')
+  let latest
+  try {
+    latest = run('npm', ['view', `${SKILLS_PACKAGE}`, 'version'], root)
+  } catch {
+    fail('skills-pin', `cannot read latest ${SKILLS_PACKAGE} via npm view`)
+  }
+  if (!parseVersion(latest)) fail('skills-pin', `npm view returned junk: ${latest}`)
+  let specs
+  try {
+    specs = updateSkillsSpecifier(profileDir, latest)
+  } catch (err) {
+    fail('skills-pin', err instanceof Error ? err.message : String(err))
+  }
+  const locked = readLockedSkillsVersion(profileDir)
+  if (locked === undefined) {
+    fail('skills-pin', `cannot read locked ${SKILLS_PACKAGE} version from ${join(profileDir, 'pnpm-lock.yaml')}`)
+  }
+  if (specs.prevSpec === specs.nextSpec && locked === latest) {
+    process.stdout.write(`skills pin already current (${SKILLS_PACKAGE} ${latest})\n`)
+  } else {
+    try {
+      pinSkillsLock(profileDir, { from: locked, to: latest })
+    } catch (err) {
+      fail('skills-diff', err instanceof Error ? err.message : String(err))
+    }
+  }
+}
+
 function main() {
   const root = join(fileURLToPath(import.meta.url), '..', '..')
   const args = parseArgs(process.argv.slice(2))
+  if (args.raiseSkills) {
+    raiseSkills(root)
+    process.stdout.write('commit the profile change, then run rig verify and rig proof on that commit before the release prep\n')
+    return
+  }
 
   if (!parseVersion(args.version ?? '')) {
     fail('version', `expected exact X.Y.Z, got: ${args.version ?? '(missing)'}`)
@@ -348,38 +406,14 @@ function main() {
     fail('changelog', err instanceof Error ? err.message : String(err))
   }
 
-  // Skills pin: raise the specifier to the latest published version and move
-  // its lock lines by text (pinSkillsLock). Skipped when the lock already
-  // holds the latest version.
-  const profileDir = join(root, 'profiles', 'reviewer-ci')
-  if (!args.skipSkillsUpdate) {
-    let latest
-    try {
-      latest = run('npm', ['view', `${SKILLS_PACKAGE}`, 'version'], root)
-    } catch {
-      fail('skills-pin', `cannot read latest ${SKILLS_PACKAGE} via npm view`)
-    }
-    if (!parseVersion(latest)) fail('skills-pin', `npm view returned junk: ${latest}`)
-    let specs
-    try {
-      specs = updateSkillsSpecifier(profileDir, latest)
-    } catch (err) {
-      fail('skills-pin', err instanceof Error ? err.message : String(err))
-    }
-    const locked = readLockedSkillsVersion(profileDir)
-    if (locked === undefined) {
-      fail('skills-pin', `cannot read locked ${SKILLS_PACKAGE} version from ${join(profileDir, 'pnpm-lock.yaml')}`)
-    }
-    if (specs.prevSpec === specs.nextSpec && locked === latest) {
-      process.stdout.write(`skills pin already current (${SKILLS_PACKAGE} ${latest})\n`)
-    } else {
-      try {
-        pinSkillsLock(profileDir, { from: locked, to: latest })
-      } catch (err) {
-        fail('skills-diff', err instanceof Error ? err.message : String(err))
-      }
-    }
-  }
+  if (!args.skipSkillsUpdate) raiseSkills(root)
+
+  // The image inputs are final now (the skills raise is the last lock edit).
+  const inputs = checkImageInputs(proofContent, {
+    lockSha256: createHash('sha256').update(readFileSync(join(root, 'profiles', 'reviewer-ci', 'pnpm-lock.yaml'))).digest('hex'),
+    dockerSha256: libDigest(join(root, 'docker')),
+  })
+  if (!inputs.ok) fail('rig-proof', `${inputs.reason}. A skills raise goes first: node scripts/release-prep.mjs --raise-skills, commit, then rig verify and rig proof on that commit`)
 
   // Checks run last, against the edited tree. Build precedes test: lib/ is
   // gitignored, so a fresh release branch has no lib/ until it is built,
