@@ -166,12 +166,13 @@ the appendix for one release cycle.
    Keep-a-Changelog entry, every version-shaped reference in
    `docker/Dockerfile`, `templates/reviewer-project.gitlab-ci.yml`,
    `docs/ci-reviewer-setup.md`, `profiles/reviewer-ci/package.json`) and the
-   `@ddtcorex/maestro-skills` specifier raise plus profile lock refresh. It
+   `@ddtcorex/maestro-skills` specifier raise plus a text edit of its own
+   profile lock lines (no pnpm resolve, as for the reviewer pin). It
    fails closed naming the gate: version (exact `X.Y.Z`), clean-tree, branch
    (must be `chore/release-X.Y.Z`), rig-proof (the file must hold the full
    HEAD SHA or the `lib sha256` of the release build, plus tier 1 and tier 2
-   PASS markers), skills-diff (the profile
-   lock diff touches only skills entries), checks (canonical gate order
+   PASS markers), skills-diff (the new skills version declares the same
+   dependencies as the locked one and the edit moved only its lines), checks (canonical gate order
    verify, then build, then test). It never commits,
    pushes, merges, or tags; on success it prints the exact branch, PR, and
    guarded tag commands to run yourself. Then PR, CI green, **human

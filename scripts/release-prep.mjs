@@ -8,7 +8,8 @@
 //   clean-tree   `git status --porcelain` is empty
 //   branch       current branch is chore/release-X.Y.Z
 //   rig-proof    proof file holds the full HEAD SHA or the release build lib digest, plus tier 1 + tier 2 PASS
-//   skills-diff  the profile lock update touches only skills entries
+//   skills-diff  the skills pin is a text edit of its own lock lines (same
+//                dependencies as the locked version), never a pnpm resolve
 //   checks       `pnpm verify && pnpm build && pnpm test` is green
 //
 // On success (exit 0) the script prints the exact branch/PR/tag commands.
@@ -20,6 +21,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { dependenciesMatch, lockDiffOnlyReviewer, pinReviewerLock } from './release-bot.mjs'
 
 // Single source of truth for every file carrying a version literal.
 export const REFERENCE_PATHS = [
@@ -243,54 +245,28 @@ export function updateSkillsSpecifier(profileDir, latest) {
   return { prevSpec, nextSpec }
 }
 
-// checkLockDiffTouchesOnlySkills(diff) asserts a profile lock update diff
-// moves only skills entries. Lockfile detail lines (resolution, integrity,
-// snapshot pins) carry no package name, so each added/removed line is judged
-// by its entry: the nearest preceding package-key line. Structural keys
-// (importers/packages/snapshots/dependencies/...) never reset the entry;
-// any other key line opens a new entry. Unknown context fails closed.
-// Pure and offline; tested against fixtures.
-const LOCK_STRUCTURAL_KEYS = new Set([
-  'importers',
-  'packages',
-  'snapshots',
-  'dependencies',
-  'devdependencies',
-  'optionaldependencies',
-  'peerdependencies',
-  'specifiers',
-])
+// pinSkillsLock(profileDir, { from, to, view }) moves @ddtcorex/maestro-skills
+// from `from` to `to` in the profile lock by editing its own lines, the way
+// the reviewer pin does: `pnpm update` re-resolved unrelated edges (cosmokit
+// and schemastery on the 0.23.2 prep), which the old diff guard then refused.
+// `view(version)` returns that version's npm manifest. Throws, leaving the
+// lock untouched, when `to` declares other dependencies than `from`.
+export function pinSkillsLock(profileDir, { from, to, view = npmView }) {
+  const prev = view(from)
+  const next = view(to)
+  if (!dependenciesMatch(prev, next)) {
+    throw new Error(`${SKILLS_PACKAGE} ${to} declares other dependencies than ${from}; update the profile lock by hand`)
+  }
+  const lockPath = join(profileDir, 'pnpm-lock.yaml')
+  const before = readFileSync(lockPath, 'utf-8')
+  const after = pinReviewerLock(before, { name: SKILLS_PACKAGE, from, to, integrity: next.dist.integrity })
+  const check = lockDiffOnlyReviewer(before, after, SKILLS_PACKAGE)
+  if (!check.ok) throw new Error(`skills pin moved other lock lines: ${check.others.slice(0, 5).join(' | ')}`)
+  writeFileSync(lockPath, after)
+}
 
-export function checkLockDiffTouchesOnlySkills(diff) {
-  const bad = []
-  let entryIsSkills = false
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('+++ ') || line.startsWith('--- ')) continue
-    if (line.startsWith('@@')) {
-      entryIsSkills = false
-      continue
-    }
-    const kind = line[0]
-    const changed = kind === '+' || kind === '-'
-    const body = changed ? line.slice(1) : line
-    const keyMatch = /^\s*['"]?([^'"\s:]+)['"]?:\s*$/.exec(body)
-    if (keyMatch && !LOCK_STRUCTURAL_KEYS.has(keyMatch[1].toLowerCase())) {
-      entryIsSkills = /maestro-skills/i.test(keyMatch[1])
-      if (changed && !entryIsSkills) bad.push(line)
-      continue
-    }
-    if (!changed) continue
-    if (/maestro-skills/i.test(body)) continue
-    if (/^\s*$/.test(body)) continue
-    if (!entryIsSkills) bad.push(line)
-  }
-  if (bad.length > 0) {
-    return {
-      ok: false,
-      reason: `profile lock diff touches non-skills entries: ${bad.slice(0, 5).join(' | ')}`,
-    }
-  }
-  return { ok: true }
+function npmView(version) {
+  return JSON.parse(execFileSync('npm', ['view', `${SKILLS_PACKAGE}@${version}`, '--json'], { encoding: 'utf-8' }))
 }
 
 function run(cmd, args, cwd) {
@@ -372,11 +348,9 @@ function main() {
     fail('changelog', err instanceof Error ? err.message : String(err))
   }
 
-  // Skills pin: raise the specifier to the latest published version, refresh
-  // the profile lock, and prove the lock diff touches only skills entries.
-  // When the lock already resolves the latest version, the update is a
-  // no-op that can only drag unrelated transitive churn along, so it is
-  // skipped (the specifier edit above still lands when it changed).
+  // Skills pin: raise the specifier to the latest published version and move
+  // its lock lines by text (pinSkillsLock). Skipped when the lock already
+  // holds the latest version.
   const profileDir = join(root, 'profiles', 'reviewer-ci')
   if (!args.skipSkillsUpdate) {
     let latest
@@ -397,20 +371,13 @@ function main() {
       fail('skills-pin', `cannot read locked ${SKILLS_PACKAGE} version from ${join(profileDir, 'pnpm-lock.yaml')}`)
     }
     if (specs.prevSpec === specs.nextSpec && locked === latest) {
-      process.stdout.write(`skills pin already current (${SKILLS_PACKAGE} ${latest}); skipping pnpm update\n`)
+      process.stdout.write(`skills pin already current (${SKILLS_PACKAGE} ${latest})\n`)
     } else {
       try {
-        execFileSync(
-          'pnpm',
-          ['--config.minimumReleaseAge=0', 'update', SKILLS_PACKAGE],
-          { cwd: profileDir, stdio: 'inherit' },
-        )
-      } catch {
-        fail('skills-pin', `pnpm update ${SKILLS_PACKAGE} failed in profiles/reviewer-ci`)
+        pinSkillsLock(profileDir, { from: locked, to: latest })
+      } catch (err) {
+        fail('skills-diff', err instanceof Error ? err.message : String(err))
       }
-      const lockDiff = run('git', ['diff', '--', 'profiles/reviewer-ci/pnpm-lock.yaml'], root)
-      const lockCheck = checkLockDiffTouchesOnlySkills(lockDiff)
-      if (!lockCheck.ok) fail('skills-diff', lockCheck.reason)
     }
   }
 

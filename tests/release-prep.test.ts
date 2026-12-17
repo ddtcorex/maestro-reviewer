@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   REFERENCE_PATHS,
-  checkLockDiffTouchesOnlySkills,
   checkRigProof,
   insertChangelog,
   libDigest,
   parseVersion,
+  pinSkillsLock,
   readLockedSkillsVersion,
   syncReferences,
   updateSkillsSpecifier,
@@ -272,48 +272,32 @@ describe('readLockedSkillsVersion', () => {
   })
 })
 
-describe('checkLockDiffTouchesOnlySkills', () => {
-  it('accepts a realistic skills-only lock diff', () => {
-    const diff = [
-      'diff --git a/profiles/reviewer-ci/pnpm-lock.yaml b/profiles/reviewer-ci/pnpm-lock.yaml',
-      'index 111..222 100644',
-      '--- a/profiles/reviewer-ci/pnpm-lock.yaml',
-      '+++ b/profiles/reviewer-ci/pnpm-lock.yaml',
-      '@@ -12,8 +12,8 @@ importers:',
-      "       '@ddtcorex/maestro-skills':",
-      '-        specifier: ^2.15.0',
-      '-        version: 2.15.0',
-      '+        specifier: ^2.18.2',
-      '+        version: 2.18.2(@deepseek-ai/cordis@4.0.4)',
-      '@@ -136,7 +136,7 @@ packages:',
-      "-  '@ddtcorex/maestro-skills@2.15.0':",
-      '-    resolution: {integrity: sha512-old==}',
-      "+  '@ddtcorex/maestro-skills@2.18.2':",
-      '+    resolution: {integrity: sha512-new==}',
-      '@@ -4055,7 +4055,7 @@ snapshots:',
-      "-  '@ddtcorex/maestro-skills@2.15.0(@deepseek-ai/cordis@4.0.4)':",
-      "+  '@ddtcorex/maestro-skills@2.18.2(@deepseek-ai/cordis@4.0.4)':",
-      '     dependencies:',
-      "       '@deepseek-ai/cordis': 4.0.4(@deepseek-ai/cordis-plugin-include@1.0.9)(@deepseek-ai/cordis-plugin-loader@1.0.5)",
-      '',
-    ].join('\n')
-    expect(checkLockDiffTouchesOnlySkills(diff)).toEqual({ ok: true })
+describe('pinSkillsLock', () => {
+  const realLock = readFileSync(join(repoRoot, 'profiles/reviewer-ci/pnpm-lock.yaml'), 'utf8')
+  const from = /'@ddtcorex\/maestro-skills@(\d+\.\d+\.\d+)':/.exec(realLock)![1]
+  const integrity = 'sha512-' + 'B'.repeat(86) + '=='
+  const profile = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skills-pin-'))
+    writeFileSync(join(dir, 'pnpm-lock.yaml'), realLock)
+    return dir
+  }
+  const manifest = (peer: string, extra: Record<string, unknown> = {}) => ({ peerDependencies: { '@deepseek-ai/cordis': peer }, dist: { integrity }, ...extra })
+
+  it('edits only the skills lines when the new version declares the same dependencies', () => {
+    const dir = profile()
+    pinSkillsLock(dir, { from, to: '9.8.7', view: () => manifest('~4.1.0') })
+    expect(readLockedSkillsVersion(dir)).toBe('9.8.7')
+    const a = realLock.split('\n')
+    const b = readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8').split('\n')
+    expect(b.length).toBe(a.length)
+    expect(b.filter((l, i) => l !== a[i])).toHaveLength(5)
   })
-  it('accepts an empty diff', () => {
-    expect(checkLockDiffTouchesOnlySkills('')).toEqual({ ok: true })
-  })
-  it('rejects unrelated transitive churn (fast-uri case)', () => {
-    const diff = [
-      "      '@ddtcorex/maestro-skills':",
-      '         version: 2.18.2(@deepseek-ai/cordis@4.0.4)',
-      '-  fast-uri@3.1.8:',
-      '+  fast-uri@3.1.9:',
-      '-    resolution: {integrity: sha512-old==}',
-      '+    resolution: {integrity: sha512-new==}',
-    ].join('\n')
-    const r = checkLockDiffTouchesOnlySkills(diff)
-    expect(r.ok).toBe(false)
-    expect(r.ok === false && (r as { reason: string }).reason).toMatch(/fast-uri/)
+
+  it('refuses a version that declares other dependencies, leaving the lock alone', () => {
+    const dir = profile()
+    const view = (v: string) => (v === from ? manifest('~4.1.0') : manifest('~4.1.0', { dependencies: { yaml: '^2.0.0' } }))
+    expect(() => pinSkillsLock(dir, { from, to: '9.8.7', view })).toThrow(/9\.8\.7 declares other dependencies/)
+    expect(readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8')).toBe(realLock)
   })
 })
 
