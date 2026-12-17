@@ -96,6 +96,8 @@ export function apply(ctx: Context, config: Config): void {
   // A new finding without a code cannot be matched to its thread on the next run,
   // so the report goes back once; the second attempt is kept as is.
   let askedForCodes = false
+  // A new finding without a location cannot be posted inline, so it goes back once too.
+  let askedForLocations = false
   ctx.tools.register(defineTool({
     name: 'report_review_findings',
     description: 'Submit your complete list of review findings exactly once, when done analyzing. Each finding is {status: "new", path, line, body, severity, category?} for a location with no existing thread, or {status: "reply", discussionId, body, severity, resolution, category?} to update an existing thread (resolution "fixed" when the new commits fix it, "open" when it still applies) returned by gitlab_list_own_review_threads (reply to a resolved thread reopens it; prefer reply over new when the substance matches). Severity (required in spirit, defaults to minor): blocking = must fix before merge (regression, data loss, real XSS/RCE); major = should fix (correctness bug, security hardening with a realistic path); minor = nice to fix (perf nit with impact, stale docs, fragile coupling); nit = style/micro with no behavior impact.',
@@ -109,6 +111,11 @@ export function apply(ctx: Context, config: Config): void {
       const uncoded = findings.flatMap((f, i) => f.status === 'new' && f.code === undefined ? [i + 1] : [])
       // Recorded before asking, so a reviewer that never resends still posts its findings.
       config.onReport(findings)
+      const unlocated = findings.flatMap((f, i) => f.status === 'new' && (typeof f.path !== 'string' || f.path === '' || !Number.isInteger(f.line) || (f.line as number) < 1) ? [i + 1] : [])
+      if (unlocated.length > 0 && !askedForLocations) {
+        askedForLocations = true
+        throw new Error(`Recorded provisionally: finding ${unlocated.join(', ')} has no path or line. Give every new finding the file path and the new-file line it is about and call report_review_findings again with the complete list; it replaces this one.`)
+      }
       if (uncoded.length > 0 && config.requireCodes !== false && !askedForCodes) {
         askedForCodes = true
         throw new Error(`Recorded provisionally: finding ${uncoded.join(', ')} has no code. Give every new finding a code (uppercase with dashes, e.g. BUG-STALE-CACHE) and call report_review_findings again with the complete list; it replaces this one.`)

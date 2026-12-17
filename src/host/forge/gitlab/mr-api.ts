@@ -292,7 +292,15 @@ export async function postReviewFindings(findings: ReviewFinding[], config: Gitl
         continue
       }
     } else {
-      if (finding.path === undefined || finding.line === undefined) throw new Error('new finding missing path or line')
+      if (finding.path === undefined || finding.path === '' || finding.line === undefined) {
+        // A finding the model never located still reaches the author, as a top-level note.
+        response = await fetcher(`${apiBase}/discussions`, {
+          method: 'POST', headers,
+          body: JSON.stringify({ body: `**No file location was given for this finding**\n\n${body}` }),
+        })
+        if (!response.ok) throw new Error(`GitLab API error ${response.status}: ${await response.text()}`)
+        continue
+      }
       config.snapshot ??= loadLatestDiffSnapshot(fetcher, apiBase, headers)
       const snapshot = await config.snapshot
       const requestedPath = normalizedDiffPath(finding.path)
