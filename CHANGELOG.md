@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.23.2] - 2026-12-17
+
+### Fixed
+
+- The dismissal counter reads every page of a merge request's discussions, so a dismissal after the first 100 discussions now mutes its rule; a failed page keeps the pages already read. (#241)
+
 ## [0.23.1] - 2026-12-16
 
 ### Fixed
