@@ -162,6 +162,11 @@ the appendix for one release cycle.
    git checkout -b chore/release-X.Y.Z
    node scripts/release-prep.mjs X.Y.Z --rig-proof <path>
    ```
+   When a newer `@ddtcorex/maestro-skills` is published, raise it first so the
+   rig runs on the lock that ships: `node scripts/release-prep.mjs
+   --raise-skills` on the release branch, commit, `rig verify` and `rig proof`
+   on that commit, then the command above (the raise is then a no-op). Raising
+   it inside the prep changes the lock after the proof and fails rig-proof.
    The script owns the version bump + sync (`package.json`, `CHANGELOG.md`
    Keep-a-Changelog entry, every version-shaped reference in
    `docker/Dockerfile`, `templates/reviewer-project.gitlab-ci.yml`,
@@ -171,7 +176,8 @@ the appendix for one release cycle.
    fails closed naming the gate: version (exact `X.Y.Z`), clean-tree, branch
    (must be `chore/release-X.Y.Z`), rig-proof (the file must hold the full
    HEAD SHA or the `lib sha256` of the release build, plus tier 1 and tier 2
-   PASS markers), skills-diff (the new skills version declares the same
+   PASS markers, and its `lock sha256` and `docker sha256` must match the
+   release tree), skills-diff (the new skills version declares the same
    dependencies as the locked one and the edit moved only its lines), checks (canonical gate order
    verify, then build, then test). It never commits,
    pushes, merges, or tags; on success it prints the exact branch, PR, and

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   REFERENCE_PATHS,
+  checkImageInputs,
   checkRigProof,
   insertChangelog,
   libDigest,
@@ -269,6 +270,28 @@ describe('readLockedSkillsVersion', () => {
     expect(readLockedSkillsVersion(join(repoRoot, 'profiles', 'reviewer-ci'))).toMatch(
       /^\d+\.\d+\.\d+$/,
     )
+  })
+})
+
+describe('checkImageInputs', () => {
+  const lock = 'b'.repeat(64)
+  const docker = 'c'.repeat(64)
+  const proof = `lib sha256 ${'a'.repeat(64)}\nlock sha256 ${lock}\ndocker sha256 ${docker}\ntier 1 PASS\ntier 2 PASS\n`
+
+  it('accepts a proof whose lock and docker digests match the release tree', () => {
+    expect(checkImageInputs(proof, { lockSha256: lock, dockerSha256: docker })).toEqual({ ok: true })
+  })
+
+  it('names both lock digests when the lock changed after the rig ran', () => {
+    const r = checkImageInputs(proof, { lockSha256: 'd'.repeat(64), dockerSha256: docker })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toContain(`lock sha256 ${lock}`)
+    expect(r.reason).toContain('d'.repeat(64))
+  })
+
+  it('refuses a proof that names no image inputs', () => {
+    const r = checkImageInputs(`lib sha256 ${'a'.repeat(64)}\ntier 1 PASS\ntier 2 PASS\n`, { lockSha256: lock, dockerSha256: docker })
+    expect(r).toEqual({ ok: false, reason: expect.stringMatching(/names no lock sha256/) })
   })
 })
 
