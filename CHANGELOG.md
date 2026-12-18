@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.4] - 2026-12-18
+
+### Fixed
+
+- A new finding reported without a path or line is sent back to the model once, and posted as a top-level note if it still has none, instead of being lost as an `undefined:undefined` post failure. (#248)
+- Engine findings such as `SEC-SECRET-IN-DIFF` are no longer reposted on every full review once their thread is resolved. (#248)
+- The review summary counts the engine findings posted in the run. (#248)
+
 ## [0.23.3] - 2026-12-17
 
 ### Changed
