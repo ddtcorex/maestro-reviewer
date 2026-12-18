@@ -417,6 +417,11 @@ export function auditorOutputFromSession(session: unknown) {
   return finalAssistantOutput(normalizeAssistantEventStreams(events) as Parameters<typeof finalAssistantOutput>[0]) ?? []
 }
 
+/** The final assistant message's visible text; reasoning blocks also carry `text` and are never posted. */
+export function assistantTextFromSession(session: unknown): string {
+  return auditorOutputFromSession(session).map((block) => (block.type === 'text' ? block.text : '')).join('')
+}
+
 /**
  * `finalAssistantOutput` iterates `event.data.stream` for every
  * assistant/message and assistant/attempt event unconditionally (dsh-subagent

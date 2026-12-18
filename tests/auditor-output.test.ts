@@ -40,3 +40,19 @@ describe('auditorOutputFromSession', () => {
     expect(auditorOutputFromSession(undefined)).toEqual([])
   })
 })
+
+describe('assistantTextFromSession', () => {
+  it('keeps only visible text, never the model reasoning', async () => {
+    const { assistantTextFromSession } = await import('../src/host/orchestrator.js')
+    const session = { events: [{
+      type: 'assistant/message', seq: 1, time: 1,
+      data: { message: { content: [
+        { type: 'reasoning', text: "Let's draft with clear severity." },
+        { type: 'text', text: '# Performance Audit' },
+        { type: 'tool-call', id: 't', name: 'read', input: {} },
+        { type: 'text', text: '\n\nNo regression.' },
+      ] } },
+    }] }
+    expect(assistantTextFromSession(session)).toBe('# Performance Audit\n\nNo regression.')
+  })
+})

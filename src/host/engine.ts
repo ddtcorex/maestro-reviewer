@@ -42,7 +42,7 @@ import { DEFAULT_FANOUT, planChunks, runWithConcurrency, type Chunk, type Fanout
 import { mergeFindings } from './merge-findings.js'
 import { createStageTimer, sumUsage, usageFromSession, type AgentUsage, type TokenUsage } from './telemetry.js'
 import {
-  agentOptionsForModel, assertSafeBranchName, assertTurnSucceededOrSalvage, auditorOutputFromSession, buildAuditorPrompt,
+  agentOptionsForModel, assertSafeBranchName, assertTurnSucceededOrSalvage, assistantTextFromSession, buildAuditorPrompt,
   buildNothingReviewableComment, buildReviewerScopePrompt, getTurnErrorMessage,
   isUnsupportedReasoningError, mountAgentPreset, reviewerSummary, runDiffOnlyReview, runReviewAndAudit,
   whenIdleWithTimeout, withAuditorDegrade,
@@ -451,8 +451,7 @@ export function createEngineAgents(ctx: Context): EngineAgents {
       const prompt = buildAuditorPrompt()
       handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: prompt }], source: { kind: REVIEW_SOURCE_KIND } }))
       await whenIdleWithTimeout(handle, run.agentTimeoutMs)
-      const output = auditorOutputFromSession(handle.agent.session)
-      const text = output.map(block => ('text' in block ? block.text : '')).join('')
+      const text = assistantTextFromSession(handle.agent.session)
       assertTurnSucceededOrSalvage(handle, text.trim() !== '', 'auditor')
       return `## Maestro Performance Audit\n\n${text}`
     } finally {
@@ -486,7 +485,7 @@ export function createEngineAgents(ctx: Context): EngineAgents {
     try {
       handle.agent.followup(createUserMessage({ content: [{ type: 'text', text: prompt }], source: { kind: REVIEW_SOURCE_KIND } }))
       await whenIdleWithTimeout(handle, run.agentTimeoutMs)
-      const text = auditorOutputFromSession(handle.agent.session).map((block) => ('text' in block ? block.text : '')).join('').trim()
+      const text = assistantTextFromSession(handle.agent.session).trim()
       assertTurnSucceededOrSalvage(handle, text !== '', 'answer')
       return text
     } finally {
