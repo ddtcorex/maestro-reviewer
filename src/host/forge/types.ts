@@ -70,7 +70,7 @@ export interface ReviewForge {
   mrBaseSha(): Promise<string | undefined>
   /** Files the review may see after the ignore globs, and the paths they removed; throws when the diff cannot be read. */
   reviewScope(): Promise<{ files: Array<{ path: string; bytes: number }>; skipped: string[]; redacted?: Array<{ path: string; hits: DiffHit[] }>; truncated?: boolean }>
-  /** `<code>@<path>` of the bot's open finding threads, so a deterministic finding is not posted twice. */
+  /** `<code>@<path>` of the bot's finding threads, resolved ones included, so a deterministic finding is not posted twice. */
   openFindingKeys?(): Promise<Set<string>>
   /** A file's text at `ref`, undefined when it does not exist there. */
   readFile?(path: string, ref: string): Promise<string | undefined>

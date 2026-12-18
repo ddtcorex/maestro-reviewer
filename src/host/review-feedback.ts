@@ -32,7 +32,7 @@ export function openFindingKeys(code: string, path: string, firstBody: string): 
   return [`${code}@${path}`, ...(firstBody.includes(severityPrefix('blocking')) ? [`${code}@${path}@blocking`] : [])]
 }
 
-/** Pure. Whether a deterministic finding already has a matching open thread. */
+/** Pure. Whether a deterministic finding already has a matching thread, open or resolved. */
 export function hasOpenThread(f: { code?: string; path?: string; severity?: unknown }, open: ReadonlySet<string>): boolean {
   if (f.code === undefined || f.path === undefined) return false
   return open.has(normalizeFindingSeverity(f.severity) === 'blocking' ? `${f.code}@${f.path}@blocking` : `${f.code}@${f.path}`)

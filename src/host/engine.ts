@@ -131,6 +131,8 @@ export interface AgentRunConfig {
    * when the forge has none (the evidence check is then skipped).
    */
   filters?: Omit<FilterContext, 'lines'> & Pick<ReviewForge, 'readFile'>
+  /** Engine findings already posted in this run, counted in the reviewer's summary. */
+  enginePosted?: readonly ReviewFinding[]
 }
 
 /** The filter context for one posting step: the run's filters plus a line reader for its checkout. */
@@ -274,7 +276,8 @@ export async function postFindingsSequentially(
       if (finding.status === 'new') postedNew++
       else postedReplies++
     } catch (err) {
-      const locator = finding.status === 'new' ? `${finding.path}:${finding.line}` : finding.discussionId
+      const locator = finding.status !== 'new' ? finding.discussionId
+        : finding.path !== undefined && finding.line !== undefined ? `${finding.path}:${finding.line}` : `${finding.code ?? 'finding'} (no location)`
       failures.push(`${locator}: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
@@ -292,12 +295,15 @@ function summaryWithFloor(base: string, belowMinimum: number, minSeverity?: Find
  */
 export async function postWithFilters(
   forge: Pick<ReviewForge, 'postFindings'>, findings: ReviewFinding[],
-  opts: { minSeverity?: FindingSeverity; muted?: ReadonlySet<string>; filters?: AgentRunConfig['filters']; worktreePath: string | undefined; diffTruncated: boolean; extra?: string[] },
+  opts: { minSeverity?: FindingSeverity; muted?: ReadonlySet<string>; filters?: AgentRunConfig['filters']; worktreePath: string | undefined; diffTruncated: boolean; extra?: string[]; enginePosted?: readonly ReviewFinding[] },
 ): Promise<Pick<ReviewOutcome, 'summary' | 'failures' | 'severityCounts' | 'findings' | 'filtered' | 'postedFindings'>> {
   const filters = filtersFor(opts.worktreePath, opts.filters)
   const r = await postFindingsSequentially(forge, findings, { minSeverity: opts.minSeverity, muted: opts.muted, ...(filters !== undefined ? { filters } : {}) })
   const f = filterOutcome(r, findings)
-  const head = [reviewerSummary(r.postedNew, r.postedReplies, opts.diffTruncated), ...(opts.extra ?? [])].join(' ')
+  // Engine findings (secrets, whitelist) were posted before the reviewer ran; the summary counts them too.
+  const engine = opts.enginePosted ?? []
+  for (const [level, n] of Object.entries(countFindingSeverities([...engine]))) f.severityCounts[level as FindingSeverity] = (f.severityCounts[level as FindingSeverity] ?? 0) + n
+  const head = [reviewerSummary(r.postedNew + engine.length, r.postedReplies, opts.diffTruncated), ...(opts.extra ?? [])].join(' ')
   const base = summaryWithFloor(head, r.belowMinimum, opts.minSeverity)
   return {
     summary: f.notice === '' ? base : `${base} ${f.notice}`,
@@ -386,7 +392,7 @@ export function createEngineAgents(ctx: Context): EngineAgents {
         }
 
         if (chunk !== undefined) return { summary: '', failures: [], findings: capturedFindings, models: [primaryOptions.model], deferredPost: true }
-        const out = await postWithFilters(run.forge, capturedFindings, { minSeverity: run.minSeverity, muted: run.mutedCodes, filters: run.filters, worktreePath, diffTruncated })
+        const out = await postWithFilters(run.forge, capturedFindings, { minSeverity: run.minSeverity, muted: run.mutedCodes, filters: run.filters, worktreePath, diffTruncated, enginePosted: run.enginePosted })
         // A diff cut at MAX_DIFF_FILES left files unseen: the next re-review must be full.
         return { ...out, ...(diffTruncated ? { partial: true, capped: true } : {}), models: [primaryOptions.model] }
       } finally {
@@ -541,6 +547,7 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
     let runFindings: ReviewFinding[] | undefined
     let runPartial = false
     const deterministicPosted: ReviewFinding[] = []
+    agentRun.enginePosted = deterministicPosted
     /** Closes the stage timeline once and returns the run's telemetry. */
     const telemetry = () => {
       if (agentsStarted) {
@@ -658,7 +665,7 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
         if (done.length === 0) throw new Error(`every review part failed: ${[...new Set(failed.map((f) => f.reason))].join('; ')}`)
         const findings = mergeFindings(done.map((o) => o.findings ?? []))
         const parts = [`Reviewed in ${chunks.length} parallel parts.`, ...(scopeTruncated ? ['The diff reached the file cap: files beyond it were not reviewed.'] : []), ...failed.map((f) => `Part ${f.chunk.id} (${f.chunk.files.length} files) failed: ${f.reason}; its files were not reviewed.`)]
-        const out = await postWithFilters(forge, findings, { minSeverity: agentRun.minSeverity, muted: agentRun.mutedCodes, filters: agentRun.filters, worktreePath, diffTruncated: false, extra: parts })
+        const out = await postWithFilters(forge, findings, { minSeverity: agentRun.minSeverity, muted: agentRun.mutedCodes, filters: agentRun.filters, worktreePath, diffTruncated: false, extra: parts, enginePosted: agentRun.enginePosted })
         return {
           ...out,
           failures: [...done.flatMap((o) => o.failures), ...out.failures],

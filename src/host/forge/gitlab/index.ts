@@ -75,12 +75,13 @@ export function gitlabForge(
     openFindingKeys: async () => {
       const keys = new Set<string>()
       const headers = gitlabAuthHeaders(cfg.token)
-      // A partial read would hide open threads and repost them: the throw reaches the caller, which degrades.
+      // Resolved threads count too: a resolved engine finding was answered, and reposting it each run is noise.
+      // A partial read would hide threads and repost them: the throw reaches the caller, which degrades.
       for await (const batch of discussionPages<{ notes?: Array<{ author?: { username?: string }; body?: string; resolved?: boolean; position?: { new_path?: string } }> }>(mrApi, headers)) {
         for (const d of batch) {
           const first = d.notes?.[0]
           const code = /<!-- maestro-finding code=([A-Z][A-Z0-9-]{2,40}) -->/.exec(first?.body ?? '')?.[1]
-          if (first !== undefined && isReviewerNote(first, first.author?.username === cfg.botUsername) && first.resolved !== true && code !== undefined && first.position?.new_path !== undefined) for (const k of openFindingKeys(code, first.position.new_path, first.body ?? '')) keys.add(k)
+          if (first !== undefined && isReviewerNote(first, first.author?.username === cfg.botUsername) && code !== undefined && first.position?.new_path !== undefined) for (const k of openFindingKeys(code, first.position.new_path, first.body ?? '')) keys.add(k)
         }
       }
       return keys
