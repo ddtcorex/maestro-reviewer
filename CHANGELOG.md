@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.23.5] - 2026-12-18
+
+### Changed
+
+- The reviewer-ci profile moves to `@ddtcorex/maestro-skills` 6.3.0 (process skill wording only; dependencies and peers unchanged).
+
+### Fixed
+
+- The auditor report and the `/maestro explain` and `/maestro fix` answers post only the model's visible text; reasoning blocks were joined into the posted comment. (#251)
+
 ## [0.23.4] - 2026-12-18
 
 ### Fixed
