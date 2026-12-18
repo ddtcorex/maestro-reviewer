@@ -15,5 +15,3 @@ jobs:
     with:
       node-version: "24"
       pnpm-version: ""
-    secrets:
-      npm-token: ${{ secrets.NPM_TOKEN }}
