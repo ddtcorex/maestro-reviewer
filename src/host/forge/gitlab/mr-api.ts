@@ -37,7 +37,7 @@ export async function fetchCompare(
 ): Promise<CompareResult | undefined> {
   try {
     const response = await fetchWithTimeout(
-      `${baseUrl}/api/v4/projects/${projectId}/repository/compare?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+      `${baseUrl}/api/v4/projects/${projectId}/repository/compare?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&straight=true`,
       { headers: gitlabAuthHeaders(token) },
     )
     if (!response.ok) return undefined

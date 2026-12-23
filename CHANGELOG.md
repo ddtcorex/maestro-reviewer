@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Re-reviews compare the previous and current heads directly (`straight=true`), so a squash force-push shows only the changed files instead of the full MR with collapsed diffs.
+
 ## [0.23.5] - 2026-12-18
 
 ### Changed
