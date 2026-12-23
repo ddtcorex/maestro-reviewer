@@ -397,7 +397,7 @@ describe('runResolve', () => {
   })
 
   it('refuses a provider or mode variable at a wildcard scope other than *, which would reach every matching project', async () => {
-    for (const [key, scope] of [['REVIEW_LLM_API_KEY', 'review/*'], ['REVIEW_MODE', 'review/1*'], ['REVIEW_REQUIRE_PROJECT_KEY', '*/42'], ['REVIEW_ON_PUSH', 'review/*'], ['REVIEW_PROFILE', 'review/*']]) {
+    for (const [key, scope] of [['REVIEW_LLM_API_KEY', 'review/*'], ['REVIEW_MODE', 'review/1*'], ['REVIEW_REQUIRE_PROJECT_KEY', '*/42'], ['REVIEW_ON_PUSH', 'review/*'], ['REVIEW_PROFILE', 'review/*'], ['REVIEW_AGENT_TIMEOUT_MS', 'review/*']]) {
       const r = await run({ scopedVars: [{ key, scope }] })
       expect(r.exitCode).toBe(1)
       expect(r.logs.join('\n')).toContain(key)

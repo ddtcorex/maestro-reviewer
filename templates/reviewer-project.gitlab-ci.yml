@@ -126,6 +126,7 @@ report:
 # - REVIEW_MODE: quick (default) | deep
 # - REVIEW_PROFILE: magento2 | laravel | symfony | wordpress | typescript | go | rust | generic
 # - REVIEW_ON_PUSH: "1" re-reviews new pushes (default: first review only)
+# - REVIEW_AGENT_TIMEOUT_MS: positive integer milliseconds for the reviewer, auditor and command answer agents (default 1800000, 30 minutes).
 #
 # On demand: the MR label maestro-review::deep runs one deep review of the
 # current head (retry the bridge job or push); the bot removes the label once

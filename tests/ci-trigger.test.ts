@@ -12,7 +12,7 @@ describe('parseCiEnvConfig', () => {
     })
     expect(cfg).toEqual({
       gitlabBaseUrl: 'https://gitlab.example.com', gitlabHost: 'gitlab.example.com', gitlabToken: 'glpat-xxx', botUsername: 'maestro-bot',
-      sourceProjectId: 123, mrIid: 456, mode: 'quick', dryRun: false, rereviewOnPush: false, deepRequested: false, agentTimeoutMs: 1_200_000,
+      sourceProjectId: 123, mrIid: 456, mode: 'quick', dryRun: false, rereviewOnPush: false, deepRequested: false, agentTimeoutMs: 1_800_000,
       ignoreGlobs: [...DEFAULT_IGNORE_GLOBS],
       envIgnoreGlobs: [], envFanout: {}, gate: 'off',
     })
@@ -56,6 +56,14 @@ describe('parseCiEnvConfig', () => {
     expect(on.rereviewOnPush).toBe(true)
     const off = parseCiEnvConfig({ GITLAB_HOST: 'h', REVIEW_GITLAB_TOKEN: 't', SOURCE_PROJECT_ID: '1', MR_IID: '2' })
     expect(off.rereviewOnPush).toBe(false)
+  })
+
+  it('reads REVIEW_AGENT_TIMEOUT_MS and rejects an invalid value', () => {
+    const base = { GITLAB_HOST: 'h', REVIEW_GITLAB_TOKEN: 't', SOURCE_PROJECT_ID: '1', MR_IID: '2' }
+    expect(parseCiEnvConfig({ ...base, REVIEW_AGENT_TIMEOUT_MS: '2400000' }).agentTimeoutMs).toBe(2_400_000)
+    expect(parseCiEnvConfig({ ...base, REVIEW_AGENT_TIMEOUT_MS: '' }).agentTimeoutMs).toBe(1_800_000)
+    expect(() => parseCiEnvConfig({ ...base, REVIEW_AGENT_TIMEOUT_MS: '0' })).toThrow(/REVIEW_AGENT_TIMEOUT_MS must be a positive integer/)
+    expect(() => parseCiEnvConfig({ ...base, REVIEW_AGENT_TIMEOUT_MS: 'abc' })).toThrow(/REVIEW_AGENT_TIMEOUT_MS must be a positive integer/)
   })
 
   it('throws on unsupported REVIEW_PROFILE', () => {
@@ -287,7 +295,7 @@ describe('ci engine options', () => {
   })
 
   it('runs the engine with the access, gitlab identity and timeout from the config', async () => {
-    const cfg = env({ REVIEW_PROFILE: 'magento2', REVIEW_BOT_USERNAME: 'review-bot', REVIEW_MODEL_PROVIDER: 'p', REVIEW_MODEL: 'm' })
+    const cfg = env({ REVIEW_PROFILE: 'magento2', REVIEW_BOT_USERNAME: 'review-bot', REVIEW_MODEL_PROVIDER: 'p', REVIEW_MODEL: 'm', REVIEW_AGENT_TIMEOUT_MS: '2400000' })
     const fetcher = vi.fn(async (url: string) => url.includes('/repository/files/')
       ? new Response('', { status: 404 })
       : new Response(JSON.stringify({ source_branch: 'feat/x', sha: 'abc123', default_branch: 'main' }), { status: 200 }))
@@ -298,7 +306,7 @@ describe('ci engine options', () => {
       access: { kind: 'clone', host: 'git.example.com' },
       reviewProfile: 'magento2',
       model: { provider: 'p', model: 'm' },
-      agentTimeoutMs: 1_200_000,
+      agentTimeoutMs: 2_400_000,
       ignoreGlobs: [...DEFAULT_IGNORE_GLOBS],
       repo: { rules: [], warnings: [] },
     })

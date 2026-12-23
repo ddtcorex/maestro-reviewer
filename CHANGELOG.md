@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The agent timeout is configurable with `REVIEW_AGENT_TIMEOUT_MS` in milliseconds and defaults to 30 minutes, up from a fixed 20.
+
 ### Fixed
 
 - Re-reviews compare the previous and current heads directly (`straight=true`), so a squash force-push shows only the changed files instead of the full MR with collapsed diffs.
