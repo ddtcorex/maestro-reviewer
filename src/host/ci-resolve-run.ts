@@ -29,7 +29,7 @@ export const PINNED_CHILD_NAMES = ['SOURCE_PROJECT_ID', 'MR_IID', 'GITLAB_HOST',
  * wildcard scope such as `review/*` matches every review/<id> environment, so
  * one project's key or mode would silently reach all the others.
  */
-const PER_PROJECT_NAMES: readonly string[] = [...SCOPED_LLM_NAMES, 'REVIEW_MODE', 'REVIEW_PROFILE', 'REVIEW_ON_PUSH']
+const PER_PROJECT_NAMES: readonly string[] = [...SCOPED_LLM_NAMES, 'REVIEW_MODE', 'REVIEW_PROFILE', 'REVIEW_ON_PUSH', 'REVIEW_AGENT_TIMEOUT_MS']
 const NOTE_PAGES = 20
 const MAINTAINER_HINT = 'REVIEW_RESOLVE_TOKEN must be a Maintainer token (read_api) on the reviewer project, stored masked with environment scope "resolve"'
 

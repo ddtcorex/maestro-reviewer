@@ -25,7 +25,7 @@ import { fetchBotUserId, hasCompletedDeepReview, hasCompletedReviewForSha, hasRu
 export const name = 'maestro-review-ci-trigger'
 export const inject = ['reviewEngine', 'agentDefaultModel'] as const
 
-const CI_AGENT_TIMEOUT_MS = 1_200_000
+const CI_AGENT_TIMEOUT_MS = 1_800_000
 
 export interface CiEnvConfig {
   gitlabBaseUrl: string
@@ -117,7 +117,7 @@ export function parseCiEnvConfig(env: Record<string, string | undefined>): CiEnv
     gitlabToken: env.REVIEW_GITLAB_TOKEN,
     // A personal or project token posts as its own username, not "maestro-bot".
     botUsername: env.REVIEW_BOT_USERNAME || DEFAULT_BOT_USERNAME,
-    agentTimeoutMs: CI_AGENT_TIMEOUT_MS,
+    agentTimeoutMs: positiveInt(env, 'REVIEW_AGENT_TIMEOUT_MS', CI_AGENT_TIMEOUT_MS),
     // Optional as a pair: a model without a provider fails the review with a
     // provider error instead of silently calling the wrong model.
     ...(env.REVIEW_MODEL ? { reviewModel: { provider: env.REVIEW_MODEL_PROVIDER as string, model: env.REVIEW_MODEL } } : {}),

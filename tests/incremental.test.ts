@@ -85,6 +85,32 @@ describe('lastCompletedReview', () => {
   })
 })
 
+describe('fetchCompare', () => {
+  const realFetch = globalThis.fetch
+  afterEach(() => {
+    globalThis.fetch = realFetch
+  })
+
+  it('compares the two heads directly', async () => {
+    let captured = ''
+    const body = { commits: [{ short_id: 'c1', title: 'squash' }], diffs: [{ new_path: 'a.php', diff: '@@ -1 +1 @@\n-x\n+y\n' }] }
+    // @ts-expect-error minimal stub capturing the requested URL
+    globalThis.fetch = vi.fn((url: string) => {
+      captured = url
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
+    })
+    const result = await fetchCompare('https://git.example.com', 'tok', 1345, 'aaa', 'bbb')
+    expect(captured).toBe('https://git.example.com/api/v4/projects/1345/repository/compare?from=aaa&to=bbb&straight=true')
+    expect(result).toEqual(body)
+  })
+
+  it('returns undefined when the compare fails', async () => {
+    // @ts-expect-error minimal stub returning a failed response
+    globalThis.fetch = vi.fn(() => Promise.resolve(new Response('bad', { status: 500 })))
+    await expect(fetchCompare('https://git.example.com', 'tok', 1345, 'aaa', 'bbb')).resolves.toBeUndefined()
+  })
+})
+
 describe('D1 pre-agent fetch timeout', () => {
   const realFetch = globalThis.fetch
   afterEach(() => {
