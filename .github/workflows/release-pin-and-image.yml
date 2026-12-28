@@ -9,6 +9,7 @@
 #                       :X.Y.Z (version read from the lockfile at build time,
 #                       never from the tag name alone) + :latest, asserts,
 #                       pushes, and comments the digests on the merged pin PR.
+#                       Skips a version whose image is already published.
 #
 # Third-party actions are pinned by commit SHA (no floating tags); SHAs
 # recorded 2026-10-22 via `git ls-remote` (all lightweight tags, so the tag
@@ -276,19 +277,38 @@ jobs:
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "image version comes from the lockfile ($VER); the tag name is never trusted alone"
 
-      - name: Log in to Docker Hub
+      - name: Leave a released image tag alone
+        id: released
         if: steps.gate.outputs.touched == 'true'
+        run: |
+          # A stack change touches the lockfile while it still pins the last
+          # release, so building here would replace that release's image.
+          VERSION="${{ steps.version.outputs.version }}"
+          STATUS="$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "https://hub.docker.com/v2/repositories/ddtcorex/maestro-reviewer/tags/$VERSION")" || true
+          case "$STATUS" in
+            200)
+              echo "::notice::image $VERSION is already published; the lockfile change ships with the next release"
+              echo "publish=false" >> "$GITHUB_OUTPUT" ;;
+            404)
+              echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::error::Docker Hub answered $STATUS for tag $VERSION; refusing to push without knowing whether it exists"
+              exit 1 ;;
+          esac
+
+      - name: Log in to Docker Hub
+        if: steps.released.outputs.publish == 'true'
         uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef # v3.6.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        if: steps.gate.outputs.touched == 'true'
+        if: steps.released.outputs.publish == 'true'
         uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
 
       - name: Build the image (no push yet)
-        if: steps.gate.outputs.touched == 'true'
+        if: steps.released.outputs.publish == 'true'
         uses: docker/build-push-action@ee4ca427a2f43b6a16632044ca514c076267da23 # v6.19.0
         with:
           context: .
@@ -303,7 +323,7 @@ jobs:
             CI_COMMIT_TAG=v${{ steps.version.outputs.version }}
 
       - name: Assert the image runs the pinned release (verify before pushing)
-        if: steps.gate.outputs.touched == 'true'
+        if: steps.released.outputs.publish == 'true'
         run: |
           TAG="ddtcorex/maestro-reviewer:${{ steps.version.outputs.version }}"
           INSTALLED="$(docker run --rm --entrypoint sh "$TAG" -c 'node -p "require(\"/app/profiles/reviewer-ci/node_modules/@ddtcorex/maestro-reviewer/package.json\").version"')"
@@ -320,13 +340,14 @@ jobs:
           echo "image assertions green: reviewer $INSTALLED, compiled lib present, single dsh-scope"
 
       - name: Push both tags
-        if: steps.gate.outputs.touched == 'true'
+        if: steps.released.outputs.publish == 'true'
         run: |
-          docker push "ddtcorex/maestro-reviewer:${{ steps.version.outputs.version }}"
+          # The version tag goes last: it is what marks the release as published.
           docker push ddtcorex/maestro-reviewer:latest
+          docker push "ddtcorex/maestro-reviewer:${{ steps.version.outputs.version }}"
 
       - name: Comment digests on the merged pin PR
-        if: steps.gate.outputs.touched == 'true'
+        if: steps.released.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN }}
           RELEASE_BOT_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN }}
