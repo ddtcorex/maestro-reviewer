@@ -11,8 +11,16 @@ const pkg = JSON.parse(readFileSync('package.json', 'utf-8')) as {
 
 describe('stack pins', () => {
   it('the cordis peer admits the line the profile resolves', () => {
-    expect(pkg.peerDependencies['@deepseek-ai/cordis']).toBe('~4.1.0 || ~4.2.0')
-    expect(pkg.devDependencies['@deepseek-ai/cordis']).toBe('4.2.0')
+    expect(pkg.peerDependencies['@deepseek-ai/cordis']).toBe('~4.2.0 || ~4.3.0')
+    expect(pkg.devDependencies['@deepseek-ai/cordis']).toBe('4.3.0')
+  })
+
+  it('the profile runs the DSH 0.4 line, with one version for every direct DSH pin', () => {
+    const profile = JSON.parse(readFileSync('profiles/reviewer-ci/package.json', 'utf-8')) as {
+      dependencies: Record<string, string>
+    }
+    expect(profile.dependencies['@deepseek-ai/dsh']).toMatch(/^0\.4\./)
+    expect(profile.dependencies['@deepseek-ai/dsh-agent-preset-registry']).toBe(profile.dependencies['@deepseek-ai/dsh'])
   })
 
   it('engines and every CI workflow run the Node line DSH requires', () => {

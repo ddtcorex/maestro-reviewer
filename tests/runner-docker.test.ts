@@ -7,9 +7,9 @@ describe('docker', () => {
     const df = readFileSync('docker/Dockerfile', 'utf-8')
     expect(df).toMatch(/ARG NODE_VERSION=24\b/)
     expect(df).toMatch(/FROM node:\$\{NODE_VERSION\}-slim AS runtime/)
-    // DSH 0.3.0's engines.node is ^24.22.3: refuse a Node 24 base below that floor.
+    // DSH's engines.node is ^24.22.3: refuse a Node 24 base below that floor.
     expect(df).toMatch(/RUN node -e .*process\.versions\.node.*24\.22\.3/)
-    expect(df).toMatch(/is below 24\.22\.3, DSH 0\.3\.0 refuses it/)
+    expect(df).toMatch(/is below 24\.22\.3, DSH refuses it/)
     // The dsh CLI is a dependency of profiles/reviewer-ci itself (not a
     // separate `npm install -g`), so it shares the profile's own pnpm
     // resolution graph — a second, disjoint install of the same core
@@ -51,7 +51,7 @@ describe('docker', () => {
       `Object.defineProperty(process.versions, 'node', { value: ${JSON.stringify(version)} });\n${script}`], { encoding: 'utf-8' })
     for (const version of ['24.22.3', '24.23.0']) expect(run(version).status, version).toBe(0)
     for (const version of ['24.22.0', '22.24.0', '25.0.0', '26.14.0']) expect(run(version).status, version).toBe(1)
-    expect(run('24.22.0').stderr).toContain('node 24.22.0 is below 24.22.3, DSH 0.3.0 refuses it')
+    expect(run('24.22.0').stderr).toContain('node 24.22.0 is below 24.22.3, DSH refuses it')
   })
 
   it('ships the resolve job command: resolve.sh runs the compiled resolve CLI', () => {
