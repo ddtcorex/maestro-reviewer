@@ -12,8 +12,8 @@
   },
   "dependencies": {
     "@ddtcorex/maestro-reviewer": "0.24.0",
-    "@ddtcorex/maestro-skills": "^7.2.0",
-    "@deepseek-ai/dsh": "0.3.0-rc.2",
-    "@deepseek-ai/dsh-agent-preset-registry": "0.3.0-rc.2"
+    "@ddtcorex/maestro-skills": "^7.5.0",
+    "@deepseek-ai/dsh": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.4.0-rc.1"
   }
 }

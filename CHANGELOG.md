@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- The reviewer runs on DSH 0.4.0-rc.1 (from 0.3.0-rc.2), cordis 4.3.0 and schemastery 3.21.0; the cordis peer is `~4.2.0 || ~4.3.0`.
+- The reviewer-ci profile moves to `@ddtcorex/maestro-skills` 7.5.0. Of the skills a review loads, only `rust-dev-core` changed.
+
 ## [0.24.0] - 2026-12-23
 
 ### Changed
