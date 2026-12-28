@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@ddtcorex/maestro-reviewer':
-        specifier: 0.24.0
-        version: 0.24.0(@deepseek-ai/cordis@4.3.0)
+        specifier: 0.25.0
+        version: 0.25.0(@deepseek-ai/cordis@4.3.0)
       '@ddtcorex/maestro-skills':
         specifier: ^7.5.0
         version: 7.5.0(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))
@@ -129,11 +129,11 @@ packages:
     resolution: {integrity: sha512-Q7uQeXR2XfuvErVZpkPQR71QDIuQ7jNCDgERD8JWLWyREcNj3MGHnt8DMstJPlCnwx5SwNcDsg7ZB/5GqcW+LQ==}
     engines: {node: '>=6.9.0'}
 
-  '@ddtcorex/maestro-reviewer@0.24.0':
-    resolution: {integrity: sha512-As/JiK9X7Xr2pVHptL/8kGNrbOpUHTfRnFxamDXJKCU3CR67/ffwsmlWPXVjPtJSMfBIxpIvFtV2AixbXhGAxA==}
+  '@ddtcorex/maestro-reviewer@0.25.0':
+    resolution: {integrity: sha512-rYKb5DldJV82djZpnoEs4nKgZbZiVTA+JH3aE4ffeNcOwq3IpGMRLvxh4vkRmSHhQaAdBKybqZoE9wVqD+9a9g==}
     engines: {node: ^24.22.3 || >=26.13.1}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.1.0 || ~4.2.0
+      '@deepseek-ai/cordis': ~4.2.0 || ~4.3.0
 
   '@ddtcorex/maestro-skills@7.5.0':
     resolution: {integrity: sha512-Wbzsdz1eg7ZFvnkdyZyjeu8eVGnafxO5y1nYqoKj8kaow5jncWFYz5Y+n3ZbLZIX9cvgW0CTcV+yMBN4qT91RQ==}
@@ -187,9 +187,6 @@ packages:
         optional: true
       '@deepseek-ai/cordis-plugin-loader':
         optional: true
-
-  '@deepseek-ai/cosmokit@1.10.1':
-    resolution: {integrity: sha512-Bt+qKeTm3T+07KAgycJ4CovtSOBeb3XVxqDGa6tKj/UR7qaw2qFeXvGEzdfziQ2pBNSEO21myoREMI6Yy4XyxA==}
 
   '@deepseek-ai/cosmokit@1.11.0':
     resolution: {integrity: sha512-rknJba2sYuNTcLDb3GPAXctgCLjxvvzFRyRzIZBWBCfIcOstcS6qBtoCUdK6/aCueosGb5OLQylggwvvyIwjSg==}
@@ -3363,9 +3360,6 @@ packages:
     resolution: {integrity: sha512-EFn8K+mXIXiw6s3rxX+cgp2hZTEAQdVIsURhrXnBxycSXvtQ1EQpsSVzoNKtKAQI0I0VqkEcVEjHzS/PeaGsvw==}
     engines: {node: '>=20'}
 
-  '@deepseek-ai/schemastery@3.20.1':
-    resolution: {integrity: sha512-VO/7ZNkNYFUgyZu/ncJBvBmSI6K9WIdUbPByaFxHHANPS+89XTOYBNffU3MWJv6V9ZT0LfmaQDHzW8G8zrxZOQ==}
-
   '@deepseek-ai/schemastery@3.21.0':
     resolution: {integrity: sha512-m0oiKPmVIQG/m4a7Q3sN4vkTkaznsJXpFivkQP6OISwXJeXwmgM8iKXSytjVkcll3Z0jotawav6ipnoKbzaLog==}
 
@@ -4913,10 +4907,10 @@ snapshots:
 
   '@babel/runtime@7.29.20': {}
 
-  '@ddtcorex/maestro-reviewer@0.24.0(@deepseek-ai/cordis@4.3.0)':
+  '@ddtcorex/maestro-reviewer@0.25.0(@deepseek-ai/cordis@4.3.0)':
     dependencies:
       '@deepseek-ai/cordis': 4.3.0(@deepseek-ai/cordis-plugin-include@1.3.0)(@deepseek-ai/cordis-plugin-loader@1.3.0)
-      '@deepseek-ai/schemastery': 3.20.1
+      '@deepseek-ai/schemastery': 3.21.0
       yaml: 2.9.1
 
   '@ddtcorex/maestro-skills@7.5.0(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))':
@@ -4956,8 +4950,6 @@ snapshots:
     optionalDependencies:
       '@deepseek-ai/cordis-plugin-include': 1.3.0(@deepseek-ai/cordis-plugin-loader@1.3.0)(@deepseek-ai/cordis@4.3.0)
       '@deepseek-ai/cordis-plugin-loader': 1.3.0(@deepseek-ai/cordis@4.3.0)(node-addon-require-builtin@0.1.10)
-
-  '@deepseek-ai/cosmokit@1.10.1': {}
 
   '@deepseek-ai/cosmokit@1.11.0': {}
 
@@ -9590,11 +9582,6 @@ snapshots:
       '@deepseek-ai/node-addon-system-darwin-x64': 0.1.2
       '@deepseek-ai/node-addon-system-linux-arm64': 0.1.2
       '@deepseek-ai/node-addon-system-linux-x64': 0.1.2
-
-  '@deepseek-ai/schemastery@3.20.1':
-    dependencies:
-      '@deepseek-ai/cosmokit': 1.10.1
-      '@standard-schema/spec': 1.1.0
 
   '@deepseek-ai/schemastery@3.21.0':
     dependencies:
