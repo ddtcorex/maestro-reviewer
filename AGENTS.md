@@ -235,7 +235,9 @@ the appendix for one release cycle.
    on the merged pin PR. Digest check: read the bot comment on the merged
    pin PR and confirm both `ddtcorex/maestro-reviewer:X.Y.Z` and
    `ddtcorex/maestro-reviewer:latest` digests are present before moving to
-   step 5. If the image job is red, fix forward through the same flow, never
+   step 5. A version whose image is already on Docker Hub is
+   skipped, so a stack change to the profile lockfile ships only with the next
+   release. If the image job is red, fix forward through the same flow, never
    publish the image by hand in the normal flow.
 5. **Bump `REVIEWER_IMAGE` in the reviewer project(s) using this image**
    (a separate repo per deployment, e.g. a company's `reviewer_ci` — not
