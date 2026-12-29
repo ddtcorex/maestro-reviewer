@@ -155,6 +155,7 @@ describe('a path-limited rereview never weakens the gate', () => {
   it('reviews the whole MR when no full review of this head exists', async () => {
     const { engine } = await runWith('old', 'blocking', '/maestro rereview lib/')
     expect((engine.run.mock.calls[0] as any[])[0].pathPrefix).toBeUndefined()
+    expect((engine.run.mock.calls[0] as any[])[0].wholeMr).toBe(true)
   })
 })
 

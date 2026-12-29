@@ -40,6 +40,8 @@ export interface ReviewRequest extends MrOpenedPayload {
   priorBaseSha?: string
   /** A `/maestro rereview <path>`: review only files under this repository-relative prefix. */
   pathPrefix?: string
+  /** A `/maestro rereview` of the whole MR: never narrowed to what changed since the prior review. */
+  wholeMr?: boolean
   /** The prior review did not see every file. */
   priorPartial?: boolean
 }

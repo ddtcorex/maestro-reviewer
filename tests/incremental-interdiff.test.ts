@@ -63,13 +63,13 @@ function engineForge(base: string, compared: unknown = compare) {
   return { forge, restricted, notes }
 }
 
-async function runEngine(base: string, priorBaseSha: string, compared?: unknown) {
+async function runEngine(base: string, priorBaseSha: string, compared?: unknown, extra: Record<string, unknown> = {}) {
   const { createReviewEngine } = await import('../src/host/engine.js')
   const blocks: Array<string | undefined> = []
   const agents = { reviewer: vi.fn(async (_w: unknown, _p: unknown, _r: unknown, _prof: unknown, block?: string) => { blocks.push(block); return { summary: 'ok', failures: [] } }), auditor: vi.fn() }
   const f = engineForge(base, compared)
   await createReviewEngine({} as any, agents as any).run(
-    { projectPath: 'g/p', projectId: 1, mrIid: 2, sourceBranch: 'b', headSha: 'abc1', priorHeadSha: 'abc0', priorBaseSha, trigger: 'mention', mode: 'quick', scope: { kind: 'mr' } } as any,
+    { projectPath: 'g/p', projectId: 1, mrIid: 2, sourceBranch: 'b', headSha: 'abc1', priorHeadSha: 'abc0', priorBaseSha, trigger: 'mention', mode: 'quick', scope: { kind: 'mr' }, ...extra } as any,
     { gitlab: { baseUrl: 'https://git.example.com', token: 't', botUsername: 'bot' }, access: { kind: 'diff' }, model: { provider: 'p', model: 'm' } as any, agentTimeoutMs: 1000, forge: f.forge as any },
   )
   return { ...f, blocks }
@@ -95,6 +95,12 @@ describe('engine incremental planning', () => {
     expect(restricted).toEqual([])
     expect(blocks).toEqual([undefined])
   })
+
+  it('reviews the whole MR without the incremental block when the caller asks for it', async () => {
+    const { restricted, blocks } = await runEngine('b1', 'b1', { commits: [], diffs: [diff('composer.lock')] }, { wholeMr: true })
+    expect(restricted).toEqual([])
+    expect(blocks).toEqual([undefined])
+  })
 })
 
 describe('ci prior review', () => {
@@ -110,5 +116,6 @@ describe('ci prior review', () => {
     const run = vi.fn(async () => ({ ok: true, summary: 'x', failures: [], durationMs: 1 }))
     await runCiTrigger({ reviewEngine: { run } } as any, cfg, { fetcher: fetcher as any, writeFile: (async () => {}) as any })
     expect((run.mock.calls[0] as any[])[0]).toMatchObject({ priorHeadSha: 'aaa', priorBaseSha: 'bbb' })
+    expect((run.mock.calls[0] as any[])[0].wholeMr).toBeUndefined()
   })
 })

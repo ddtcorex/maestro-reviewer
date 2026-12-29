@@ -301,7 +301,7 @@ export async function runCiTrigger(
     const path = asked !== undefined && full !== undefined ? asked : undefined
     result = path !== undefined && full !== undefined
       ? await runReview({ pathPrefix: path }, { carryFindings: full })
-      : await runReview()
+      : await runReview({ wholeMr: true })
     const note = result.ok ? `Re-reviewed ${path === undefined ? 'the whole MR' : `\`${path}\``} at ${headSha.slice(0, 8)}; see the review comment.` : `The re-review failed: ${result.failures[0] ?? 'unknown error'}`
     await reply(rereview.discussionId, `${note}\n\n${commandMarker(rereview.noteId)}`).then(() => { answered++ })
       .catch((err: unknown) => console.warn(`[review] rereview answer not posted: ${err instanceof Error ? err.message : String(err)}`))

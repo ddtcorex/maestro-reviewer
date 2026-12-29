@@ -579,7 +579,7 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
       try {
         // CI hands over the prior head it read from GitLab; the history store is runner-local there.
         const priorHeadSha = payload.priorHeadSha ?? (await lastCompletedReview(payload.projectId, payload.mrIid))?.headSha
-        if (priorHeadSha !== undefined && currentHeadSha !== undefined && priorHeadSha !== currentHeadSha) {
+        if (payload.wholeMr !== true && priorHeadSha !== undefined && currentHeadSha !== undefined && priorHeadSha !== currentHeadSha) {
           const compare = await forge.compare(priorHeadSha, currentHeadSha)
           // A deep request asks for the whole MR, never only what changed since a quick pass.
           const plan = payload.scope.kind === 'mr' && payload.mode === 'quick'

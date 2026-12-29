@@ -420,14 +420,14 @@ or a path-limited `/maestro rereview`): the next pipeline of that head reviews
 the whole MR. A review cut by GitLab's diff file cap still counts, since a
 rerun would hit the same cap.
 
-A re-review looks at the interdiff only (what changed since the last reviewed
+An automatic re-review looks at the interdiff only (what changed since the last reviewed
 head) when the MR base is the one that review recorded and GitLab returns every
 changed file's text. After a rebase (the base moved), when the prior head is
 unreachable, when the interdiff is empty (a squash that keeps the content),
 when GitLab collapsed a large file, when the prior review
-predates 0.17 (no recorded base) or was partial, and for every deep request, it
-reviews the whole MR; the job log says
-which (`full review: base changed since <sha>`). Existing threads stay visible
+predates 0.17 (no recorded base) or was partial, it reviews the whole MR; the
+job log says which (`full review: base changed since <sha>`). A deep request and
+a `/maestro rereview` without a narrowing path always review the whole MR. Existing threads stay visible
 to the reviewer either way, so it replies to them instead of posting
 duplicates.
 
