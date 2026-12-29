@@ -1,6 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [0.25.1] - 2026-12-29
+
+### Changed
+
+- The reviewer-ci profile moves to `@ddtcorex/maestro-skills` 7.7.1. No skill a review loads changed.
 
 ### Fixed
 

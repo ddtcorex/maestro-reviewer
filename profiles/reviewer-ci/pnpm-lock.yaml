@@ -12,8 +12,8 @@ importers:
         specifier: 0.25.0
         version: 0.25.0(@deepseek-ai/cordis@4.3.0)
       '@ddtcorex/maestro-skills':
-        specifier: ^7.5.0
-        version: 7.5.0(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))
+        specifier: ^7.7.1
+        version: 7.7.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))
       '@deepseek-ai/dsh':
         specifier: 0.4.0-rc.1
         version: 0.4.0-rc.1(ca626a11146a9d2dcdd00dec50f43ef1)
@@ -135,8 +135,8 @@ packages:
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.0 || ~4.3.0
 
-  '@ddtcorex/maestro-skills@7.5.0':
-    resolution: {integrity: sha512-Wbzsdz1eg7ZFvnkdyZyjeu8eVGnafxO5y1nYqoKj8kaow5jncWFYz5Y+n3ZbLZIX9cvgW0CTcV+yMBN4qT91RQ==}
+  '@ddtcorex/maestro-skills@7.7.1':
+    resolution: {integrity: sha512-JcuFXVkkI9rf8IXAdUuKRp6R8+b1nKmKb5q9DDcEqtz4rJrxhI4MWq3mwTsYqULm/hlMPoXptPruR+EjYIlXbA==}
     engines: {dsh: '>=0.4.0-0 <0.5.0-0', node: ^22.19.0 || >=24.0.0}
     hasBin: true
     peerDependencies:
@@ -4913,7 +4913,7 @@ snapshots:
       '@deepseek-ai/schemastery': 3.21.0
       yaml: 2.9.1
 
-  '@ddtcorex/maestro-skills@7.5.0(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))':
+  '@ddtcorex/maestro-skills@7.7.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))':
     dependencies:
       '@deepseek-ai/cordis': 4.3.0(@deepseek-ai/cordis-plugin-include@1.3.0)(@deepseek-ai/cordis-plugin-loader@1.3.0)
       '@deepseek-ai/dsh-tools': 0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f)
