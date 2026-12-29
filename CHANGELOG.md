@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The reviewer-ci profile moves to `@ddtcorex/maestro-skills` 7.7.1. No skill a review loads changed.
+
 ### Fixed
 
 - The image job no longer rebuilds a version that is already on Docker Hub. The DSH 0.4 change to the profile lockfile had replaced the published 0.24.0 image; that tag has been restored.
