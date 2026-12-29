@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@ddtcorex/maestro-reviewer':
-        specifier: 0.25.0
-        version: 0.25.0(@deepseek-ai/cordis@4.3.0)
+        specifier: 0.25.1
+        version: 0.25.1(@deepseek-ai/cordis@4.3.0)
       '@ddtcorex/maestro-skills':
         specifier: ^7.7.1
         version: 7.7.1(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-tools@0.4.0-rc.1(59c1886f6b6654ef9d58e9751e17972f))
@@ -129,8 +129,8 @@ packages:
     resolution: {integrity: sha512-Q7uQeXR2XfuvErVZpkPQR71QDIuQ7jNCDgERD8JWLWyREcNj3MGHnt8DMstJPlCnwx5SwNcDsg7ZB/5GqcW+LQ==}
     engines: {node: '>=6.9.0'}
 
-  '@ddtcorex/maestro-reviewer@0.25.0':
-    resolution: {integrity: sha512-rYKb5DldJV82djZpnoEs4nKgZbZiVTA+JH3aE4ffeNcOwq3IpGMRLvxh4vkRmSHhQaAdBKybqZoE9wVqD+9a9g==}
+  '@ddtcorex/maestro-reviewer@0.25.1':
+    resolution: {integrity: sha512-ebWoNfbxv8blLfSwRCVW062nTL7ltfTONf/6JSnx+v7pkHOl8/+y6VHjB+5XouS5AZGQhYR22x+5HVUsqoeSLQ==}
     engines: {node: ^24.22.3 || >=26.13.1}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.0 || ~4.3.0
@@ -4907,7 +4907,7 @@ snapshots:
 
   '@babel/runtime@7.29.20': {}
 
-  '@ddtcorex/maestro-reviewer@0.25.0(@deepseek-ai/cordis@4.3.0)':
+  '@ddtcorex/maestro-reviewer@0.25.1(@deepseek-ai/cordis@4.3.0)':
     dependencies:
       '@deepseek-ai/cordis': 4.3.0(@deepseek-ai/cordis-plugin-include@1.3.0)(@deepseek-ai/cordis-plugin-loader@1.3.0)
       '@deepseek-ai/schemastery': 3.21.0
