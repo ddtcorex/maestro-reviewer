@@ -299,7 +299,7 @@ Use the numeric project id (shown on the project's overview page), for example
 | `REVIEW_MODE` | `quick` (default), `deep` | `deep` makes every review of this project a deep one (costly); usually leave `quick` and request deep per MR with the label (5.2). |
 | `REVIEW_PROFILE` | `magento2`, `laravel`, `symfony`, `wordpress`, `typescript`, `go`, `rust`, `generic` | Profile checklist; every profile loads `lean-review`. `generic` is diff-only with the `lean-review` checklist; unset runs a diff-only review with no profile load. Every other profile clones the source at the head SHA and reviews the checkout. An unknown value fails the job. |
 | `REVIEW_ON_PUSH` | `1` | Re-review new pushes with an incremental-changes block. Unset: only the first review of an MR runs. |
-| `REVIEW_AGENT_TIMEOUT_MS` | positive integer milliseconds; unset `1800000` (30 minutes) | Timeout of each agent turn (reviewer, auditor, command answer). `*` sets the default for every project; one exact `review/<source project id>` overrides it for that project. |
+| `REVIEW_AGENT_TIMEOUT_MS` | positive integer milliseconds up to `2147483647`; unset `1800000` (30 minutes) | Timeout of each agent turn (reviewer, auditor, command answer). `*` sets the default for every project; one exact `review/<source project id>` overrides it for that project. |
 | `REVIEW_IGNORE_GLOBS` | comma-separated globs, for example `docs/**, **/*.svg` | Extra paths kept from the model, added to the defaults: `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`, `**/composer.lock`, `**/*.min.js`, `**/*.min.css`, `**/*.map`, `**/generated/**`, `pub/static/**`, `var/**`, `**/__snapshots__/**`, `**/i18n/*.csv`. A deleted file is matched on its old path. Skipped files are listed in the review comment; an MR whose every file matches gets one "Nothing reviewable" comment and no model call. A checkout review can still read a skipped file from the worktree. |
 | `REVIEW_FANOUT_FILES`, `REVIEW_FANOUT_BYTES` | positive integers; unset by default (one agent reviews the whole MR). Setting any `REVIEW_FANOUT_*` variable, or `fanout` in `.maestro-review.yml`, turns fan-out on with the others at `25` files and `150000` bytes of diff | Off by default because on a checkout every part explores the codebase again: on a real 90 file Magento MR, five parts took longer and cost more than one agent. Above either threshold the MR is reviewed in parallel parts: files are grouped by module (`app/code/<Vendor>/<Module>`, `app/design/<area>/<Vendor>`, else the first two directories), high risk files apart from the rest, each part within both thresholds (a single larger file is its own part); at most 6 parts, so a very large MR gets larger parts rather than a longer job. Parts skip the govard lint rule, which covers the whole MR. A review with a failed part is marked partial, and the next re-review covers the whole MR. Findings are merged, deduped and posted once; the comment says `Reviewed in N parallel parts` and names any part that failed. The review fails only when every part fails. |
 | `REVIEW_FANOUT_CONCURRENCY` | positive integer, default `3` | How many parts run at once. |
@@ -420,13 +420,14 @@ or a path-limited `/maestro rereview`): the next pipeline of that head reviews
 the whole MR. A review cut by GitLab's diff file cap still counts, since a
 rerun would hit the same cap.
 
-A re-review looks at the interdiff only (what changed since the last reviewed
+An automatic re-review looks at the interdiff only (what changed since the last reviewed
 head) when the MR base is the one that review recorded and GitLab returns every
 changed file's text. After a rebase (the base moved), when the prior head is
-unreachable, when GitLab collapsed a large file, when the prior review
-predates 0.17 (no recorded base) or was partial, and for every deep request, it
-reviews the whole MR; the job log says
-which (`full review: base changed since <sha>`). Existing threads stay visible
+unreachable, when the interdiff is empty (a squash that keeps the content),
+when GitLab collapsed a large file, when the prior review
+predates 0.17 (no recorded base) or was partial, it reviews the whole MR; the
+job log says which (`full review: base changed since <sha>`). A deep request and
+a `/maestro rereview` without a narrowing path always review the whole MR. Existing threads stay visible
 to the reviewer either way, so it replies to them instead of posting
 duplicates.
 

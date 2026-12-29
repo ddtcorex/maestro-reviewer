@@ -26,6 +26,8 @@ export const name = 'maestro-review-ci-trigger'
 export const inject = ['reviewEngine', 'agentDefaultModel'] as const
 
 const CI_AGENT_TIMEOUT_MS = 1_800_000
+/** Node fires a timer with a longer delay after 1 ms. */
+const MAX_TIMER_MS = 2_147_483_647
 
 export interface CiEnvConfig {
   gitlabBaseUrl: string
@@ -81,11 +83,11 @@ export const CiEnvConfig: z<CiEnvConfig> = z.object({
   envFanout: z.object({ files: z.natural(), bytes: z.natural(), concurrency: z.natural() }).required(),
 })
 
-/** A positive integer env value, or the default when unset; anything else fails the job naming the variable. */
-function positiveInt(env: Record<string, string | undefined>, name: string, fallback: number): number {
+/** A positive integer env value (at most `max`), or the default when unset; anything else fails the job naming the variable. */
+function positiveInt(env: Record<string, string | undefined>, name: string, fallback: number, max?: number): number {
   const raw = env[name]
   if (raw === undefined || raw.trim() === '') return fallback
-  if (!/^\d+$/.test(raw.trim()) || Number(raw) < 1) throw new Error(`${name} must be a positive integer, got "${raw}"`)
+  if (!/^\d+$/.test(raw.trim()) || Number(raw) < 1 || (max !== undefined && Number(raw) > max)) throw new Error(`${name} must be a positive integer${max !== undefined ? ` up to ${max}` : ''}, got "${raw}"`)
   return Number(raw)
 }
 
@@ -117,7 +119,7 @@ export function parseCiEnvConfig(env: Record<string, string | undefined>): CiEnv
     gitlabToken: env.REVIEW_GITLAB_TOKEN,
     // A personal or project token posts as its own username, not "maestro-bot".
     botUsername: env.REVIEW_BOT_USERNAME || DEFAULT_BOT_USERNAME,
-    agentTimeoutMs: positiveInt(env, 'REVIEW_AGENT_TIMEOUT_MS', CI_AGENT_TIMEOUT_MS),
+    agentTimeoutMs: positiveInt(env, 'REVIEW_AGENT_TIMEOUT_MS', CI_AGENT_TIMEOUT_MS, MAX_TIMER_MS),
     // Optional as a pair: a model without a provider fails the review with a
     // provider error instead of silently calling the wrong model.
     ...(env.REVIEW_MODEL ? { reviewModel: { provider: env.REVIEW_MODEL_PROVIDER as string, model: env.REVIEW_MODEL } } : {}),
@@ -299,7 +301,7 @@ export async function runCiTrigger(
     const path = asked !== undefined && full !== undefined ? asked : undefined
     result = path !== undefined && full !== undefined
       ? await runReview({ pathPrefix: path }, { carryFindings: full })
-      : await runReview()
+      : await runReview({ wholeMr: true })
     const note = result.ok ? `Re-reviewed ${path === undefined ? 'the whole MR' : `\`${path}\``} at ${headSha.slice(0, 8)}; see the review comment.` : `The re-review failed: ${result.failures[0] ?? 'unknown error'}`
     await reply(rereview.discussionId, `${note}\n\n${commandMarker(rereview.noteId)}`).then(() => { answered++ })
       .catch((err: unknown) => console.warn(`[review] rereview answer not posted: ${err instanceof Error ? err.message : String(err)}`))

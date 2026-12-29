@@ -40,13 +40,14 @@ const COMPARE_FILE_LIMIT = 1000
 
 export type IncrementalPlan =
   | { kind: 'interdiff'; files: InterdiffFile[] }
-  | { kind: 'full'; reason: 'base changed' | 'prior base unknown' | 'prior head unreachable' | 'interdiff too large' | 'prior review partial' }
+  | { kind: 'full'; reason: 'base changed' | 'prior base unknown' | 'prior head unreachable' | 'interdiff too large' | 'interdiff empty' | 'prior review partial' }
 
 /**
  * Whether a re-review can look at the interdiff alone (spec section 6, P6):
  * only when the MR base is the one the prior review recorded (a rebase moves
  * it, and a compare across a rebase mixes in the target's changes), the prior
- * head is still reachable, and GitLab sent every file's text. Pure.
+ * head is still reachable, and GitLab sent every file's text. An empty
+ * interdiff (a squash that keeps the content) leaves nothing to restrict to. Pure.
  */
 export function planIncremental(
   prior: { headSha: string; baseSha?: string; partial?: boolean },
@@ -64,5 +65,6 @@ export function planIncremental(
     if (d.too_large === true || d.collapsed === true || typeof d.diff !== 'string' || typeof d.new_path !== 'string') return { kind: 'full', reason: 'interdiff too large' }
     files.push(d as InterdiffFile)
   }
+  if (files.length === 0) return { kind: 'full', reason: 'interdiff empty' }
   return { kind: 'interdiff', files }
 }

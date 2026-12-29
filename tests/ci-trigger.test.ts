@@ -64,6 +64,9 @@ describe('parseCiEnvConfig', () => {
     expect(parseCiEnvConfig({ ...base, REVIEW_AGENT_TIMEOUT_MS: '' }).agentTimeoutMs).toBe(1_800_000)
     expect(() => parseCiEnvConfig({ ...base, REVIEW_AGENT_TIMEOUT_MS: '0' })).toThrow(/REVIEW_AGENT_TIMEOUT_MS must be a positive integer/)
     expect(() => parseCiEnvConfig({ ...base, REVIEW_AGENT_TIMEOUT_MS: 'abc' })).toThrow(/REVIEW_AGENT_TIMEOUT_MS must be a positive integer/)
+    // Node fires a timer above this delay after 1 ms.
+    expect(parseCiEnvConfig({ ...base, REVIEW_AGENT_TIMEOUT_MS: '2147483647' }).agentTimeoutMs).toBe(2_147_483_647)
+    expect(() => parseCiEnvConfig({ ...base, REVIEW_AGENT_TIMEOUT_MS: '2147483648' })).toThrow(/REVIEW_AGENT_TIMEOUT_MS must be a positive integer up to 2147483647/)
   })
 
   it('throws on unsupported REVIEW_PROFILE', () => {
