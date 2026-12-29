@@ -6,6 +6,7 @@
 
 - The image job no longer rebuilds a version that is already on Docker Hub. The DSH 0.4 change to the profile lockfile had replaced the published 0.24.0 image; that tag has been restored.
 - `/maestro rereview` after a force push that keeps the content (a squash) reviews the whole MR. It ran no reviewer, posted "Nothing reviewable: no file changed" and still replied that the whole MR was re-reviewed.
+- `REVIEW_AGENT_TIMEOUT_MS` above 2147483647 fails the job naming the variable. Node fired such a timer after 1 ms, so every review timed out.
 
 ## [0.25.0] - 2026-12-28
 
