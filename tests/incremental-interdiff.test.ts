@@ -23,6 +23,7 @@ describe('planIncremental', () => {
     expect(planIncremental({ headSha: 'old', baseSha: 'b1' }, { headSha: 'new' }, compare)).toEqual({ kind: 'full', reason: 'prior base unknown' })
     const collapsed = { ...compare, diffs: [diff('app/A.php'), { old_path: 'big.php', new_path: 'big.php', too_large: true }] }
     expect(planIncremental({ headSha: 'old', baseSha: 'b1' }, { headSha: 'new', baseSha: 'b1' }, collapsed as any)).toEqual({ kind: 'full', reason: 'interdiff too large' })
+    expect(planIncremental({ headSha: 'old', baseSha: 'b1' }, { headSha: 'new', baseSha: 'b1' }, { ...compare, diffs: [] })).toEqual({ kind: 'full', reason: 'interdiff empty' })
   })
 })
 
@@ -48,12 +49,12 @@ describe('gitlab forge restricted to an interdiff', () => {
   })
 })
 
-function engineForge(base: string) {
+function engineForge(base: string, compared: unknown = compare) {
   const restricted: unknown[] = []
   const notes: string[] = []
   const forge = {
     mrHeadSha: async () => 'abc1', mrBaseSha: async () => base,
-    compare: async () => compare,
+    compare: async () => compared,
     reviewScope: async () => ({ files: [{ path: 'app/A.php', bytes: 18 }], skipped: [] }),
     restrictToInterdiff: (files: unknown[]) => { restricted.push(files) },
     postNote: async (b: string) => { notes.push(b) }, replyToDiscussion: async () => {}, postFindings: async () => {},
@@ -62,11 +63,11 @@ function engineForge(base: string) {
   return { forge, restricted, notes }
 }
 
-async function runEngine(base: string, priorBaseSha: string) {
+async function runEngine(base: string, priorBaseSha: string, compared?: unknown) {
   const { createReviewEngine } = await import('../src/host/engine.js')
   const blocks: Array<string | undefined> = []
   const agents = { reviewer: vi.fn(async (_w: unknown, _p: unknown, _r: unknown, _prof: unknown, block?: string) => { blocks.push(block); return { summary: 'ok', failures: [] } }), auditor: vi.fn() }
-  const f = engineForge(base)
+  const f = engineForge(base, compared)
   await createReviewEngine({} as any, agents as any).run(
     { projectPath: 'g/p', projectId: 1, mrIid: 2, sourceBranch: 'b', headSha: 'abc1', priorHeadSha: 'abc0', priorBaseSha, trigger: 'mention', mode: 'quick', scope: { kind: 'mr' } } as any,
     { gitlab: { baseUrl: 'https://git.example.com', token: 't', botUsername: 'bot' }, access: { kind: 'diff' }, model: { provider: 'p', model: 'm' } as any, agentTimeoutMs: 1000, forge: f.forge as any },
@@ -87,6 +88,12 @@ describe('engine incremental planning', () => {
     expect(restricted).toEqual([])
     expect(blocks[0]).toBeUndefined()
     expect(parseReviewMeta(notes[0])?.baseSha).toBe('b2')
+  })
+
+  it('reviews the whole MR without the incremental block when the new head has the same content', async () => {
+    const { restricted, blocks } = await runEngine('b1', 'b1', { commits: [{ short_id: 'c2', title: 'squashed' }], diffs: [] })
+    expect(restricted).toEqual([])
+    expect(blocks).toEqual([undefined])
   })
 })
 

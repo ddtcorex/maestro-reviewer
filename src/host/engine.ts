@@ -588,8 +588,8 @@ export function createReviewEngine(ctx: Context, agents: EngineAgents = createEn
           if (plan?.kind === 'interdiff' && rawForge.restrictToInterdiff !== undefined) {
             forge.restrictToInterdiff(plan.files)
             incrementalBlock = buildIncrementalBlock(compare, priorHeadSha, currentHeadSha, { interdiff: true })
-          } else if (plan?.kind === 'full' && plan.reason === 'base changed') {
-            // A compare across a rebase mixes in the target's changes: review it all, no hint.
+          } else if (plan?.kind === 'full' && (plan.reason === 'base changed' || plan.reason === 'interdiff empty')) {
+            // A compare across a rebase mixes in the target's changes, and an empty one names no file: review it all, no hint.
             console.log(`[review] full review: ${plan.reason} since ${priorHeadSha.slice(0, 12)}`)
           } else {
             if (plan !== undefined) console.log(`[review] full review: ${plan.kind === 'full' ? plan.reason : 'this forge serves no interdiff'} since ${priorHeadSha.slice(0, 12)}`)
